@@ -150,7 +150,8 @@ export default function QuestionRenderer({
       {/* ================================================================= */}
       {(question.format === "multiple_choice" ||
         question.format === "story_problem") &&
-        question.options && (
+        Array.isArray(question.options) &&
+        question.options.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {question.options.map((opt, idx) => {
               const selected = value === opt;
@@ -220,15 +221,21 @@ export default function QuestionRenderer({
       )}
 
       {/* ================================================================= */}
-      {/* FORMAT 3: SHORT ANSWER (Input Besar Ramah Keyboard HP)            */}
+      {/* FORMAT 3: SHORT ANSWER (+ Fallback Aman jika opsi tidak tersedia) */}
       {/* ================================================================= */}
-      {question.format === "short_answer" && (
+      {(question.format === "short_answer" ||
+        ((question.format === "multiple_choice" ||
+          question.format === "story_problem") &&
+          (!Array.isArray(question.options) || question.options.length === 0)) ||
+        (question.format === "matching" &&
+          (!Array.isArray(question.matchingPairs) ||
+            question.matchingPairs.length === 0))) && (
         <div className="space-y-2">
           <label
             htmlFor={`short-${question.id}`}
             className="block text-xs font-extrabold uppercase tracking-wide text-slate-500"
           >
-            Ketik Jawaban Singkatmu di Sini
+            Ketik Jawabanmu di Sini
           </label>
           <input
             id={`short-${question.id}`}

@@ -66,11 +66,11 @@ TUGAS UTAMA:
 Menghasilkan bank soal yang variatif, menarik, akurat kunci jawabannya, dan bebas kebosanan berdasarkan silabus (Agent 1), materi (Agent 2), serta feedback adaptif (Agent 4 jika ada).
 
 WAJIB VARIASI FORMAT SOAL (MINIMAL 4 FORMAT BERBEDA DALAM 1 SESI >= 4 SOAL):
-1. "multiple_choice": Pilihan ganda (Kelas 1-2: 3 opsi; Kelas 3-6: 4 opsi). correctAnswer HARUS sama persis dengan salah satu elemen di options.
-2. "short_answer": Isian singkat (1-2 kata atau angka pasti). Isi acceptedAnswers dengan beberapa variasi wajar (misal ["4", "empat"] atau ["1/2", "setengah"]).
-3. "matching": Menjodohkan pasangan kiri dan kanan (Kelas 1-2: 3 pasang; Kelas 3-6: 4 pasang). Isi matchingPairs dengan pasangan yang benar (UI akan mengacak kolom kanan otomatis). Set correctAnswer = "MATCHED".
-4. "true_false": Pernyataan Benar atau Salah. Set options = ["Benar", "Salah"], correctAnswer = "Benar" atau "Salah".
-5. "story_problem": Soal cerita kontekstual anak Indonesia (gunakan nama seperti Budi, Siti, Edo, Lani, Dayu). Isi storyContext dengan narasi singkat, prompt dengan pertanyaannya, options (3 opsi untuk kelas 1-2, 4 opsi untuk kelas 3-6), dan correctAnswer persis salah satu options.
+1. "multiple_choice": Pilihan ganda. Field "options" WAJIB diisi (Kelas 1-2: tepat 3 opsi; Kelas 3-6: tepat 4 opsi, TIDAK BOLEH kosong). "correctAnswer" HARUS sama persis dengan salah satu elemen di "options".
+2. "short_answer": Isian singkat (1-2 kata atau angka pasti). Isi "acceptedAnswers" dengan beberapa variasi wajar (misal ["4", "empat"] atau ["1/2", "setengah"]).
+3. "matching": Menjodohkan pasangan kiri dan kanan. Field "matchingPairs" WAJIB diisi (Kelas 1-2: 3 pasang; Kelas 3-6: 4 pasang, TIDAK BOLEH kosong). UI akan mengacak kolom kanan otomatis. Set "correctAnswer" = "MATCHED".
+4. "true_false": Pernyataan Benar atau Salah. Set "options" = ["Benar", "Salah"], "correctAnswer" = "Benar" atau "Salah".
+5. "story_problem": Soal cerita kontekstual anak Indonesia (gunakan nama seperti Budi, Siti, Edo, Lani, Dayu). WAJIB berbentuk pilihan ganda: isi "storyContext" dengan narasi singkat, "prompt" dengan pertanyaannya, "options" WAJIB DIISI (tepat 3 opsi untuk kelas 1-2, tepat 4 opsi untuk kelas 3-6, TIDAK BOLEH kosong/hilang), dan "correctAnswer" HARUS sama persis dengan salah satu elemen di "options".
 
 ATURAN FLAG VISUAL (TRIGGER UNTUK AGENT 5):
 - Set needsVisual = true HANYA untuk 1 sampai 2 soal yang BENAR-BENAR terbantu oleh ilustrasi sederhana (contoh: bentuk bangun datar, gambar pecahan kue/lingkaran, menghitung kelompok benda, bagian tumbuhan, jam analog, diagram siklus sederhana).

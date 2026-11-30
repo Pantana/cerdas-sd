@@ -64,7 +64,12 @@ export function gradeStudentSubmission(
 
     const answerStr = typeof rawAnswer === "string" ? rawAnswer.trim() : "";
 
-    if (q.format === "short_answer") {
+    const isOpenTextFallback =
+      q.format === "short_answer" ||
+      ((q.format === "multiple_choice" || q.format === "story_problem") &&
+        (!Array.isArray(q.options) || q.options.length === 0));
+
+    if (isOpenTextFallback) {
       const normalizedStudent = normalizeText(answerStr);
       const validPool = new Set<string>([
         normalizeText(q.correctAnswer),

@@ -143,13 +143,87 @@ export async function runAgent3Questions(params: {
     2
   );
 
-  return runStructuredAgent<QuestionBankOutput>({
+  const rawBank = await runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,
-    userPrompt: `Buat tepat ${clampedCount} soal interaktif yang bervariasi (minimal 4 format berbeda) sesuai profil kelas dan feedback Agent 4:\n${agent3Prompt}`,
+    userPrompt: `Buat tepat ${clampedCount} soal interaktif yang bervariasi (minimal 4 format berbeda) sesuai profil kelas dan feedback Agent 4. PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong:\n${agent3Prompt}`,
     responseSchema: questionGeneratorSchema,
     temperature: 0.55,
     timeoutMs: 28_000,
   });
+
+  // Guardrail normalisasi agar setiap soal selalu memiliki kontrol jawaban yang valid
+  const normalizedQuestions: GeneratedQuestion[] = rawBank.questions.map((q) => {
+    const cleanOptions = Array.isArray(q.options)
+      ? Array.from(
+          new Set(
+            q.options
+              .map((o) => (typeof o === "string" ? o.trim() : ""))
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+    if (q.format === "true_false") {
+      return {
+        ...q,
+        options: ["Benar", "Salah"],
+        correctAnswer:
+          q.correctAnswer?.trim().toLowerCase() === "salah" ? "Salah" : "Benar",
+      };
+    }
+
+    if (q.format === "multiple_choice" || q.format === "story_problem") {
+      if (cleanOptions.length >= 2) {
+        const answerTrimmed = q.correctAnswer?.trim() || cleanOptions[0];
+        const existsInOptions = cleanOptions.some(
+          (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
+        );
+        const finalOptions = existsInOptions
+          ? cleanOptions
+          : [...cleanOptions.slice(0, grade <= 2 ? 2 : 3), answerTrimmed];
+        const matchedExact =
+          finalOptions.find(
+            (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
+          ) ?? answerTrimmed;
+
+        return {
+          ...q,
+          options: finalOptions,
+          correctAnswer: matchedExact,
+        };
+      }
+      // Jika AI lupa mengisi options, tetap izinkan dijawab lewat input isian singkat di UI
+      return {
+        ...q,
+        options: undefined,
+      };
+    }
+
+    if (q.format === "matching") {
+      const cleanPairs = Array.isArray(q.matchingPairs)
+        ? q.matchingPairs.filter((p) => p?.left?.trim() && p?.right?.trim())
+        : [];
+      if (cleanPairs.length < 2) {
+        return {
+          ...q,
+          format: "short_answer",
+          matchingPairs: undefined,
+        };
+      }
+      return {
+        ...q,
+        matchingPairs: cleanPairs,
+        correctAnswer: "MATCHED",
+      };
+    }
+
+    return q;
+  });
+
+  return {
+    ...rawBank,
+    questions: normalizedQuestions,
+  };
 }
 
 // ============================================================================
