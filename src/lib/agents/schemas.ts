@@ -318,6 +318,20 @@ export const evaluatorAgentSchema: Schema = {
         properties: {
           questionId: { type: Type.STRING },
           isCorrect: { type: Type.BOOLEAN },
+          status: {
+            type: Type.STRING,
+            enum: ["correct", "partial", "incorrect"],
+          },
+          creditPercent: {
+            type: Type.INTEGER,
+            description:
+              "Nilai kebenaran soal 0 sampai 100. Untuk needsSemanticEvaluation=false wajib sama persis dengan input; untuk needsSemanticEvaluation=true hitung persentase kebenaran konsep dari jawaban uraian siswa.",
+          },
+          partialCreditReason: {
+            type: Type.STRING,
+            description:
+              "Penjelasan singkat bagian jawaban mana yang sudah benar sehingga mendapat nilai parsial (isi jika 1 <= creditPercent <= 99)",
+          },
           studentAnswerDisplay: { type: Type.STRING },
           correctAnswerDisplay: { type: Type.STRING },
           friendlyFeedback: { type: Type.STRING },
@@ -326,6 +340,8 @@ export const evaluatorAgentSchema: Schema = {
         required: [
           "questionId",
           "isCorrect",
+          "status",
+          "creditPercent",
           "studentAnswerDisplay",
           "correctAnswerDisplay",
           "friendlyFeedback",

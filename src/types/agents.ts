@@ -173,6 +173,8 @@ export interface StudentSubmissionItem {
   answer: StudentAnswerValue;
 }
 
+export type AnswerGradeStatus = "correct" | "partial" | "incorrect";
+
 export interface DeterministicGradeItem {
   questionId: string;
   format: QuestionFormat;
@@ -182,6 +184,9 @@ export interface DeterministicGradeItem {
   studentAnswerDisplay: string;
   correctAnswerDisplay: string;
   isCorrect: boolean;
+  status: AnswerGradeStatus;
+  creditPercent: number; // 0 sampai 100
+  needsSemanticEvaluation: boolean;
   explanation: string;
 }
 
@@ -223,6 +228,9 @@ export interface CompetencyAnalysis {
 export interface QuestionReviewItem {
   questionId: string;
   isCorrect: boolean;
+  status: AnswerGradeStatus;
+  creditPercent: number; // 0 sampai 100
+  partialCreditReason?: string;
   studentAnswerDisplay: string;
   correctAnswerDisplay: string;
   friendlyFeedback: string;
@@ -231,7 +239,10 @@ export interface QuestionReviewItem {
 
 export interface EvaluationReportOutput {
   score: number;
+  exactScore: number;
+  partialBonusPoints: number;
   correctCount: number;
+  partialCount: number;
   totalQuestions: number;
   starRating: 1 | 2 | 3;
   badgeTitle: string;

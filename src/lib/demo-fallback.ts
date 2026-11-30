@@ -420,26 +420,32 @@ export function buildDemoEvaluationReport(
   const starRating: 1 | 2 | 3 = score >= 85 ? 3 : score >= 60 ? 2 : 1;
   const mode = score < 60 ? "remedial" : score < 85 ? "reinforce" : "enrichment";
   const nextDifficulty = score < 60 ? "mudah" : score < 85 ? "sedang" : "menantang";
+  const partialCount = items.filter((i) => i.status === "partial").length;
+  const exactScore =
+    items.length > 0
+      ? Math.round((items.filter((i) => i.creditPercent === 100).length / items.length) * 100)
+      : 0;
+  const partialBonusPoints = Math.max(0, score - exactScore);
 
-  // Agregasi akurasi per kompetensi
+  // Agregasi akurasi per kompetensi (memperhitungkan nilai parsial)
   const compMap = new Map<
     string,
-    { code: string; name: string; total: number; correct: number }
+    { code: string; name: string; total: number; creditSum: number }
   >();
   for (const item of items) {
     const existing = compMap.get(item.competencyCode) ?? {
       code: item.competencyCode,
       name: item.competencyName,
       total: 0,
-      correct: 0,
+      creditSum: 0,
     };
     existing.total += 1;
-    if (item.isCorrect) existing.correct += 1;
+    existing.creditSum += item.creditPercent;
     compMap.set(item.competencyCode, existing);
   }
 
   const competencyAnalysis = Array.from(compMap.values()).map((c) => {
-    const acc = Math.round((c.correct / c.total) * 100);
+    const acc = Math.round(c.creditSum / c.total);
     const masteryLevel =
       acc >= 80 ? "mahir" : acc >= 50 ? "mulai_berkembang" : "belum_menguasai";
     return {
@@ -449,7 +455,7 @@ export function buildDemoEvaluationReport(
       accuracyPercent: acc,
       insight:
         masteryLevel === "mahir"
-          ? `Keren! Kamu sudah sangat paham pada bagian ${c.name}.`
+          ? `Bagus sekali! Kamu sudah memahami bagian ${c.name} dengan kuat.`
           : `Yuk kita perkuat lagi konsep ${c.name} dengan contoh langkah demi langkah.`,
     };
   });
@@ -463,7 +469,10 @@ export function buildDemoEvaluationReport(
 
   return {
     score,
+    exactScore,
+    partialBonusPoints,
     correctCount,
+    partialCount,
     totalQuestions: items.length,
     starRating,
     badgeTitle:
@@ -474,10 +483,10 @@ export function buildDemoEvaluationReport(
           : "Pejuang Semangat!",
     kidFriendlySummary:
       starRating === 3
-        ? `Wah luar biasa! Kamu berhasil menjawab ${correctCount} dari ${items.length} soal dengan tepat. Siap naik ke tantangan berikutnya?`
+        ? `Luar biasa! Kamu mendapat nilai ${score} dengan ${correctCount} jawaban benar penuh${partialCount > 0 ? ` dan ${partialCount} jawaban benar sebagian` : ""}. Siap naik ke tantangan berikutnya?`
         : starRating === 2
-          ? `Usaha yang hebat! Kamu sudah menjawab ${correctCount} dari ${items.length} soal dengan benar. Sedikit latihan lagi pasti makin jago!`
-          : `Terima kasih sudah berani mencoba! Belajar itu bertahap, yuk kita ulangi bagian yang masih sulit bersama-sama dengan cara lebih mudah.`,
+          ? `Usaha yang hebat! Kamu mendapat nilai ${score}${partialBonusPoints > 0 ? ` (termasuk +${partialBonusPoints} poin tambahan dari jawaban benar sebagian)` : ""}. Sedikit latihan lagi pasti makin mantap!`
+          : `Terima kasih sudah berani mencoba! Belajar itu bertahap, yuk kita ulangi bagian yang masih sulit bersama-sama dengan cara yang lebih mudah.`,
     parentTeacherNote: `Ananda kelas ${grade} menunjukkan capaian ${score}% pada sesi ${subject}. ${
       weakComps.length > 0
         ? `Disarankan mendampingi latihan singkat 10 menit pada topik: ${weakComps.join(", ")} menggunakan benda konkret di rumah.`
@@ -495,14 +504,24 @@ export function buildDemoEvaluationReport(
     questionReviews: items.map((item) => ({
       questionId: item.questionId,
       isCorrect: item.isCorrect,
+      status: item.status,
+      creditPercent: item.creditPercent,
+      partialCreditReason:
+        item.status === "partial"
+          ? `Sebagian jawabanmu sudah tepat sehingga mendapat nilai ${item.creditPercent}%.`
+          : undefined,
       studentAnswerDisplay: item.studentAnswerDisplay,
       correctAnswerDisplay: item.correctAnswerDisplay,
-      friendlyFeedback: item.isCorrect
-        ? "Tepat sekali! Jawabanmu sudah benar."
-        : `Hampir tepat! Jawaban yang benar adalah ${item.correctAnswerDisplay}. ${item.explanation}`,
-      studyTip: item.isCorrect
-        ? "Pertahankan ketelitianmu saat membaca soal ya!"
-        : `Ingat kata kuncinya: ${item.explanation}`,
+      friendlyFeedback:
+        item.status === "correct"
+          ? "Tepat sekali! Jawabanmu sudah benar."
+          : item.status === "partial"
+            ? `Bagus, jawabanmu sudah benar sebagian (${item.creditPercent}%)! Kunci lengkapnya adalah ${item.correctAnswerDisplay}. ${item.explanation}`
+            : `Belum tepat. Kunci jawaban yang benar adalah ${item.correctAnswerDisplay}. ${item.explanation}`,
+      studyTip:
+        item.status === "correct"
+          ? "Pertahankan ketelitianmu saat membaca soal ya!"
+          : `Ingat kata kuncinya: ${item.explanation}`,
     })),
     feedbackForAgent2: {
       mode,

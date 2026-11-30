@@ -382,21 +382,78 @@ export async function orchestrateEvaluation(
     gradedAnswers: deterministicGrades,
   });
 
-  const report = await runStructuredAgent<EvaluationReportOutput>({
+  const rawReport = await runStructuredAgent<EvaluationReportOutput>({
     systemInstruction: AGENT_4_EVALUATOR_PROMPT,
-    userPrompt: `Analisis hasil latihan siswa dan hasilkan rapor lengkap serta structured feedback untuk Agent 2 & Agent 3:\n${agent4Prompt}`,
+    userPrompt: `Analisis hasil latihan siswa secara adil, berikan nilai parsial (0-100%) untuk soal dengan needsSemanticEvaluation=true, pastikan pembahasan logis dan tidak sumbang, serta hasilkan feedback Agent 2 & 3:\n${agent4Prompt}`,
     responseSchema: evaluatorAgentSchema,
-    temperature: 0.35,
+    temperature: 0.3,
     timeoutMs: 36_000,
   });
 
-  const starRating: 1 | 2 | 3 = score >= 85 ? 3 : score >= 60 ? 2 : 1;
+  // Guardrail server: gabungkan nilai deterministik + nilai semantik parsial Agent 4 secara akurat
+  const reviewMap = new Map(rawReport.questionReviews.map((r) => [r.questionId, r]));
+
+  const reconciledReviews = deterministicGrades.map((det) => {
+    const aiReview = reviewMap.get(det.questionId);
+    const creditPercent = det.needsSemanticEvaluation
+      ? Math.min(Math.max(Math.round(aiReview?.creditPercent ?? det.creditPercent), 0), 100)
+      : det.creditPercent;
+
+    const status: "correct" | "partial" | "incorrect" =
+      creditPercent >= 90 ? "correct" : creditPercent > 0 ? "partial" : "incorrect";
+    const isCorrect = status === "correct";
+
+    const fallbackFeedback =
+      status === "correct"
+        ? "Tepat sekali! Jawabanmu sudah benar."
+        : status === "partial"
+          ? `Bagus, jawabanmu sudah benar sebagian (${creditPercent}%)! ${det.explanation}`
+          : `Belum tepat. Yuk perhatikan penjelasannya: ${det.explanation}`;
+
+    return {
+      questionId: det.questionId,
+      isCorrect,
+      status,
+      creditPercent,
+      partialCreditReason:
+        status === "partial"
+          ? aiReview?.partialCreditReason ||
+            (det.format === "matching"
+              ? `Sebagian pasangan sudah kamu jodohkan dengan tepat (${creditPercent}%).`
+              : `Sebagian konsep dalam jawabanmu sudah mendekati kunci (${creditPercent}%).`)
+          : undefined,
+      studentAnswerDisplay: det.studentAnswerDisplay,
+      correctAnswerDisplay: det.correctAnswerDisplay,
+      friendlyFeedback: aiReview?.friendlyFeedback?.trim() || fallbackFeedback,
+      studyTip: aiReview?.studyTip?.trim() || det.explanation,
+    };
+  });
+
+  const totalQuestions = reconciledReviews.length;
+  const finalScore =
+    totalQuestions > 0
+      ? Math.round(
+          reconciledReviews.reduce((sum, r) => sum + r.creditPercent, 0) / totalQuestions
+        )
+      : 0;
+  const finalCorrectCount = reconciledReviews.filter((r) => r.status === "correct").length;
+  const finalPartialCount = reconciledReviews.filter((r) => r.status === "partial").length;
+  const strictExactOnlyScore =
+    totalQuestions > 0
+      ? Math.round((deterministicGrades.filter((d) => d.creditPercent === 100).length / totalQuestions) * 100)
+      : 0;
+  const partialBonusPoints = Math.max(0, finalScore - strictExactOnlyScore);
+  const starRating: 1 | 2 | 3 = finalScore >= 85 ? 3 : finalScore >= 60 ? 2 : 1;
 
   return {
-    ...report,
-    score,
-    correctCount,
-    totalQuestions: deterministicGrades.length,
+    ...rawReport,
+    score: finalScore,
+    exactScore: strictExactOnlyScore,
+    partialBonusPoints,
+    correctCount: finalCorrectCount,
+    partialCount: finalPartialCount,
+    totalQuestions,
     starRating,
+    questionReviews: reconciledReviews,
   };
 }

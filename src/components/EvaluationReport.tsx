@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  AlertCircle,
   Award,
   CheckCircle2,
   ChevronDown,
@@ -85,14 +86,23 @@ export default function EvaluationReport({
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
             {report.badgeTitle}
           </h1>
-          <div className="mt-2 inline-flex items-baseline gap-2 bg-white px-5 py-2 rounded-xl border-2 border-amber-300">
+          <div className="mt-2 inline-flex flex-wrap items-baseline justify-center gap-2 bg-white px-5 py-2.5 rounded-xl border-2 border-amber-300">
             <span className="font-display text-4xl font-bold text-sky-800">
               {report.score}
             </span>
             <span className="text-sm font-bold text-slate-700">
-              / 100 ({report.correctCount} dari {report.totalQuestions} benar)
+              / 100 ({report.correctCount} benar penuh
+              {report.partialCount > 0 ? `, ${report.partialCount} benar sebagian` : ""} dari{" "}
+              {report.totalQuestions} soal)
             </span>
           </div>
+          {report.partialBonusPoints > 0 && (
+            <div className="mt-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 text-white text-xs font-extrabold px-3 py-1">
+                +{report.partialBonusPoints} poin tambahan dari jawaban benar sebagian
+              </span>
+            </div>
+          )}
         </div>
 
         <p className="text-sm sm:text-base font-semibold text-slate-900 max-w-2xl mx-auto">
@@ -229,14 +239,31 @@ export default function EvaluationReport({
         <div className="space-y-2.5">
           {report.questionReviews.map((rev, idx) => {
             const isOpen = openReviewId === rev.questionId;
+            const status =
+              rev.status ?? (rev.isCorrect ? "correct" : "incorrect");
+            const creditPercent =
+              typeof rev.creditPercent === "number"
+                ? rev.creditPercent
+                : rev.isCorrect
+                  ? 100
+                  : 0;
+            const containerStyle =
+              status === "correct"
+                ? "border-emerald-300 bg-mintsoft/50"
+                : status === "partial"
+                  ? "border-amber-400 bg-sunny/60"
+                  : "border-rose-300 bg-rose-50";
+            const statusLabel =
+              status === "correct"
+                ? `Benar (${creditPercent}%)`
+                : status === "partial"
+                  ? `Benar Sebagian (${creditPercent}%)`
+                  : "Belum Tepat (0%)";
+
             return (
               <div
                 key={rev.questionId}
-                className={`rounded-xl border-2 overflow-hidden ${
-                  rev.isCorrect
-                    ? "border-emerald-300 bg-mintsoft/50"
-                    : "border-rose-300 bg-rose-50"
-                }`}
+                className={`rounded-xl border-2 overflow-hidden ${containerStyle}`}
               >
                 <button
                   type="button"
@@ -245,13 +272,24 @@ export default function EvaluationReport({
                   className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {rev.isCorrect ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-800 shrink-0" aria-hidden="true" />
+                    {status === "correct" ? (
+                      <CheckCircle2
+                        className="w-5 h-5 text-emerald-800 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : status === "partial" ? (
+                      <AlertCircle
+                        className="w-5 h-5 text-amber-800 shrink-0"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <XCircle className="w-5 h-5 text-rose-700 shrink-0" aria-hidden="true" />
+                      <XCircle
+                        className="w-5 h-5 text-rose-700 shrink-0"
+                        aria-hidden="true"
+                      />
                     )}
                     <span className="font-bold text-sm text-slate-900">
-                      Soal {idx + 1}: {rev.isCorrect ? "Benar" : "Perlu Diperbaiki"}
+                      Soal {idx + 1}: {statusLabel}
                     </span>
                   </div>
                   {isOpen ? (
@@ -279,6 +317,11 @@ export default function EvaluationReport({
                         </span>
                       </div>
                     </div>
+                    {status === "partial" && rev.partialCreditReason && (
+                      <p className="text-xs font-bold text-amber-950 bg-white border border-amber-400 px-3 py-2 rounded-lg">
+                        Penilaian Parsial ({creditPercent}%): {rev.partialCreditReason}
+                      </p>
+                    )}
                     <p className="text-slate-900 font-semibold">{rev.friendlyFeedback}</p>
                     <p className="text-xs font-bold text-sky-950 bg-skysoft border border-sky-200 px-3 py-2 rounded-lg">
                       Tips Belajar: {rev.studyTip}
