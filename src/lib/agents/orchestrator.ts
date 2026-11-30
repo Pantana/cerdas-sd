@@ -1,5 +1,6 @@
 import { runStructuredAgent } from "@/lib/gemini";
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
+import { getCachedSyllabus } from "@/lib/curriculum-cache";
 import {
   AGENT_1_SYLLABUS_PROMPT,
   AGENT_2_MATERIAL_PROMPT,
@@ -31,7 +32,7 @@ import type {
 } from "@/types/agents";
 
 // ============================================================================
-// AGENT 1 — SYLLABUS COLLECTOR
+// AGENT 1: SYLLABUS COLLECTOR
 // ============================================================================
 export async function runAgent1Syllabus(params: {
   grade: GradeLevel;
@@ -41,30 +42,32 @@ export async function runAgent1Syllabus(params: {
   previousFeedback?: AdaptiveFeedbackBundle;
 }): Promise<SyllabusOutput> {
   const { grade, subject, topicHint, sessionNumber, previousFeedback } = params;
+
+  // Optimasi Kecepatan: gunakan peta Kurikulum Merdeka lokal (0ms) untuk sesi standar tanpa topik kustom
+  if (!topicHint?.trim() && !previousFeedback) {
+    return getCachedSyllabus(grade, subject);
+  }
+
   const cognitiveProfile = getGradeCognitiveProfile(grade);
 
-  const agent1Prompt = JSON.stringify(
-    {
-      grade,
-      subject,
-      topicHint: topicHint?.trim() || "Topik inti semester berjalan yang paling relevan",
-      sessionNumber,
-      cognitiveProfile,
-      adaptiveContextFromAgent4: previousFeedback
-        ? {
-            mode: previousFeedback.feedbackForAgent2.mode,
-            focusSubtopics: previousFeedback.feedbackForAgent2.focusSubtopics,
-            targetCompetencies: previousFeedback.feedbackForAgent3.targetCompetencies,
-          }
-        : null,
-    },
-    null,
-    2
-  );
+  const agent1Prompt = JSON.stringify({
+    grade,
+    subject,
+    topicHint: topicHint?.trim() || "Topik inti semester berjalan yang paling relevan",
+    sessionNumber,
+    cognitiveProfile,
+    adaptiveContextFromAgent4: previousFeedback
+      ? {
+          mode: previousFeedback.feedbackForAgent2.mode,
+          focusSubtopics: previousFeedback.feedbackForAgent2.focusSubtopics,
+          targetCompetencies: previousFeedback.feedbackForAgent3.targetCompetencies,
+        }
+      : null,
+  });
 
   return runStructuredAgent<SyllabusOutput>({
     systemInstruction: AGENT_1_SYLLABUS_PROMPT,
-    userPrompt: `Petakan silabus Kurikulum Merdeka SD berdasarkan input berikut:\n${agent1Prompt}`,
+    userPrompt: `Petakan silabus Kurikulum Merdeka SD:\n${agent1Prompt}`,
     responseSchema: syllabusAgentSchema,
     temperature: 0.3,
     timeoutMs: 22_000,
@@ -72,7 +75,7 @@ export async function runAgent1Syllabus(params: {
 }
 
 // ============================================================================
-// AGENT 2 — MATERIAL RESEARCHER (MENERIMA FEEDBACK AGENT 4)
+// AGENT 2: MATERIAL RESEARCHER (MENERIMA FEEDBACK AGENT 4)
 // ============================================================================
 export async function runAgent2Material(params: {
   grade: GradeLevel;
@@ -83,21 +86,17 @@ export async function runAgent2Material(params: {
   const { grade, subject, syllabus, previousFeedback } = params;
   const cognitiveProfile = getGradeCognitiveProfile(grade);
 
-  const agent2Prompt = JSON.stringify(
-    {
-      grade,
-      subject,
-      cognitiveProfile,
-      syllabusFromAgent1: syllabus,
-      feedbackFromAgent4: previousFeedback?.feedbackForAgent2 ?? null,
-    },
-    null,
-    2
-  );
+  const agent2Prompt = JSON.stringify({
+    grade,
+    subject,
+    cognitiveProfile,
+    syllabusFromAgent1: syllabus,
+    feedbackFromAgent4: previousFeedback?.feedbackForAgent2 ?? null,
+  });
 
   return runStructuredAgent<MaterialOutput>({
     systemInstruction: AGENT_2_MATERIAL_PROMPT,
-    userPrompt: `Susun rangkuman materi ramah anak sesuai silabus Agent 1 dan feedback Agent 4 (jika ada):\n${agent2Prompt}`,
+    userPrompt: `Susun rangkuman materi ringkas ramah anak (maksimal 3 poin):\n${agent2Prompt}`,
     responseSchema: materialAgentSchema,
     temperature: 0.45,
     timeoutMs: 22_000,
@@ -105,7 +104,7 @@ export async function runAgent2Material(params: {
 }
 
 // ============================================================================
-// AGENT 3 — QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
+// AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
 // ============================================================================
 export async function runAgent3Questions(params: {
   grade: GradeLevel;
@@ -128,20 +127,16 @@ export async function runAgent3Questions(params: {
   const cognitiveProfile = getGradeCognitiveProfile(grade);
   const clampedCount = Math.min(Math.max(questionCount, 4), 8);
 
-  const agent3Prompt = JSON.stringify(
-    {
-      grade,
-      subject,
-      requestedQuestionCount: clampedCount,
-      sessionNumber,
-      cognitiveProfile,
-      syllabusFromAgent1: syllabus,
-      materialFromAgent2: material,
-      feedbackFromAgent4: previousFeedback?.feedbackForAgent3 ?? null,
-    },
-    null,
-    2
-  );
+  const agent3Prompt = JSON.stringify({
+    grade,
+    subject,
+    requestedQuestionCount: clampedCount,
+    sessionNumber,
+    cognitiveProfile,
+    syllabusFromAgent1: syllabus,
+    materialFromAgent2: material,
+    feedbackFromAgent4: previousFeedback?.feedbackForAgent3 ?? null,
+  });
 
   const rawBank = await runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,
@@ -227,7 +222,7 @@ export async function runAgent3Questions(params: {
 }
 
 // ============================================================================
-// AGENT 5 — SIMPLE VISUAL ILLUSTRATOR (CONDITIONAL PARALLEL TRIGGER)
+// AGENT 5: SIMPLE VISUAL ILLUSTRATOR (CONDITIONAL PARALLEL TRIGGER)
 // Dipicu HANYA untuk soal dengan needsVisual === true & visualPrompt ada.
 // Maksimal 2 ilustrasi per sesi agar ringan & super cepat di HP/Vercel.
 // ============================================================================
@@ -248,17 +243,13 @@ export async function runAgent5Visuals(params: {
     targets.map(async (q) => {
       const result = await runStructuredAgent<VisualIllustration>({
         systemInstruction: AGENT_5_ILLUSTRATOR_PROMPT,
-        userPrompt: JSON.stringify(
-          {
-            questionId: q.id,
-            grade,
-            subject,
-            visualPrompt: q.visualPrompt,
-            questionContext: q.prompt,
-          },
-          null,
-          2
-        ),
+        userPrompt: JSON.stringify({
+          questionId: q.id,
+          grade,
+          subject,
+          visualPrompt: q.visualPrompt,
+          questionContext: q.prompt,
+        }),
         responseSchema: visualIllustratorSchema,
         temperature: 0.35,
         timeoutMs: 16_000,
@@ -365,7 +356,7 @@ export async function orchestrateQuizGeneration(
 }
 
 // ============================================================================
-// AGENT 4 — EVALUATOR & LEARNING ANALYST (MENGHASILKAN FEEDBACK LOOP)
+// AGENT 4: EVALUATOR & LEARNING ANALYST (MENGHASILKAN FEEDBACK LOOP)
 // ============================================================================
 interface OrchestrateEvaluationParams {
   grade: GradeLevel;
@@ -393,26 +384,22 @@ export async function orchestrateEvaluation(
 
   const cognitiveProfile = getGradeCognitiveProfile(grade);
 
-  const agent4Prompt = JSON.stringify(
-    {
-      grade,
-      subject,
-      sessionNumber,
-      cognitiveProfile,
-      syllabusSummary: {
-        mainTopic: syllabus.mainTopic,
-        learningObjectives: syllabus.learningObjectives,
-      },
-      objectiveScoreSummary: {
-        score,
-        correctCount,
-        totalQuestions: deterministicGrades.length,
-      },
-      gradedAnswers: deterministicGrades,
+  const agent4Prompt = JSON.stringify({
+    grade,
+    subject,
+    sessionNumber,
+    cognitiveProfile,
+    syllabusSummary: {
+      mainTopic: syllabus.mainTopic,
+      learningObjectives: syllabus.learningObjectives,
     },
-    null,
-    2
-  );
+    objectiveScoreSummary: {
+      score,
+      correctCount,
+      totalQuestions: deterministicGrades.length,
+    },
+    gradedAnswers: deterministicGrades,
+  });
 
   const report = await runStructuredAgent<EvaluationReportOutput>({
     systemInstruction: AGENT_4_EVALUATOR_PROMPT,

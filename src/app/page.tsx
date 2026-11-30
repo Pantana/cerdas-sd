@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { AlertCircle, GraduationCap, RotateCcw } from "lucide-react";
 import SetupScreen from "@/components/SetupScreen";
 import AgentProgressLoader from "@/components/AgentProgressLoader";
@@ -29,10 +29,6 @@ type AppStage =
   | "evaluating"
   | "report";
 
-/**
- * Helper parsing JSON aman agar respons teks/HTML dari timeout server (misal Vercel 504)
- * tidak memunculkan error mentah "Unexpected token ... is not valid JSON".
- */
 async function safeParseJson<T>(res: Response): Promise<T> {
   const raw = await res.text();
   try {
@@ -40,11 +36,11 @@ async function safeParseJson<T>(res: Response): Promise<T> {
   } catch {
     if (res.status === 504 || res.status === 502 || res.status === 503) {
       throw new Error(
-        "Server sedang sibuk atau waktu tunggu habis. Silakan ketuk tombol Mulai sekali lagi ya!"
+        "Server sedang sibuk atau waktu tunggu habis. Silakan ketuk tombol Mulai sekali lagi."
       );
     }
     throw new Error(
-      `Server mengembalikan respons tidak terduga (kode ${res.status}). Silakan coba lagi sebentar.`
+      `Server mengembalikan respons tidak terduga (kode ${res.status}). Silakan coba lagi.`
     );
   }
 }
@@ -56,15 +52,21 @@ export default function HomePage() {
   const [topicHint, setTopicHint] = useState("");
   const [questionCount, setQuestionCount] = useState(5);
   const [sessionNumber, setSessionNumber] = useState(1);
-  const [activeAgentStep, setActiveAgentStep] = useState(0);
 
   const [session, setSession] = useState<QuizSessionPayload | null>(null);
+  const [questionsReady, setQuestionsReady] = useState(false);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
+  const [isLoadingVisuals, setIsLoadingVisuals] = useState(false);
+
   const [report, setReport] = useState<EvaluationReportOutput | null>(null);
   const [lastFeedback, setLastFeedback] = useState<AdaptiveFeedbackBundle | undefined>(
     undefined
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [useDemoMode, setUseDemoMode] = useState(false);
+
+  // Penjaga agar panggilan background prefetch dari sesi lama otomatis diabaikan jika user kembali ke Beranda
+  const runTokenRef = useRef(0);
 
   const callStepApi = async <T,>(payload: Record<string, unknown>): Promise<T> => {
     const res = await fetch("/api/quiz/step", {
@@ -81,6 +83,110 @@ export default function HomePage() {
       throw err;
     }
     return data;
+  };
+
+  /**
+   * Background Prefetch:
+   * Menjalankan Agent 3 (Bank Soal) lalu Agent 5 (Lazy SVG) di latar belakang
+   * saat anak sudah mulai membaca halaman Materi.
+   */
+  const prefetchQuestionsAndVisuals = async (params: {
+    runToken: number;
+    syllabus: SyllabusOutput;
+    material: MaterialOutput;
+    nextSessionNumber: number;
+    feedback?: AdaptiveFeedbackBundle;
+    startedAt: number;
+  }) => {
+    const { runToken, syllabus, material, nextSessionNumber, feedback, startedAt } = params;
+    setQuestionsReady(false);
+    setQuestionsError(null);
+    setIsLoadingVisuals(false);
+
+    try {
+      const step3 = await callStepApi<{ questionBank: QuestionBankOutput }>({
+        step: "questions",
+        grade,
+        subject,
+        questionCount,
+        sessionNumber: nextSessionNumber,
+        syllabus,
+        material,
+        previousFeedback: feedback,
+      });
+
+      if (runTokenRef.current !== runToken) return;
+
+      const questionBank = step3.questionBank;
+      const visualTargets = questionBank.questions.filter(
+        (q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim())
+      );
+
+      // Soal langsung siap dibuka tanpa perlu menunggu Agent 5 selesai!
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              adaptiveStrategyUsed: questionBank.adaptiveStrategyUsed,
+              questions: questionBank.questions as QuizQuestionWithVisual[],
+              telemetry: {
+                visualsRequested: visualTargets.length,
+                visualsGenerated: 0,
+                generationTimeMs: Date.now() - startedAt,
+              },
+            }
+          : prev
+      );
+      setQuestionsReady(true);
+
+      // Jalankan Agent 5 secara malas (lazy) hanya jika ada soal butuh visual
+      if (visualTargets.length > 0) {
+        setIsLoadingVisuals(true);
+        try {
+          const step5 = await callStepApi<{ visuals: VisualIllustration[] }>({
+            step: "visuals",
+            grade,
+            subject,
+            sessionNumber: nextSessionNumber,
+            questions: questionBank.questions,
+          });
+
+          if (runTokenRef.current !== runToken) return;
+
+          const visuals = step5.visuals ?? [];
+          const visualMap = new Map(visuals.map((v) => [v.questionId, v]));
+
+          setSession((prev) => {
+            if (!prev) return prev;
+            const merged = prev.questions.map((q) => {
+              const illustration = visualMap.get(q.id);
+              return illustration
+                ? { ...q, illustration }
+                : { ...q, needsVisual: false, illustration: undefined };
+            });
+            return {
+              ...prev,
+              questions: merged,
+              telemetry: {
+                ...prev.telemetry,
+                visualsGenerated: visuals.length,
+              },
+            };
+          });
+        } catch {
+          // Jika Agent 5 gagal, bersihkan flag loading tanpa mengganggu soal yang sudah aktif
+        } finally {
+          if (runTokenRef.current === runToken) {
+            setIsLoadingVisuals(false);
+          }
+        }
+      }
+    } catch (err) {
+      if (runTokenRef.current !== runToken) return;
+      setQuestionsError(
+        err instanceof Error ? err.message : "Gagal menyiapkan soal di latar belakang."
+      );
+    }
   };
 
   const loadDemoSession = async (opts: {
@@ -102,9 +208,12 @@ export default function HomePage() {
     });
     const data = await safeParseJson<QuizSessionPayload & { error?: string }>(res);
     if (!res.ok) {
-      throw new Error(data.error || "Gagal memuat mode pratinjau.");
+      throw new Error(data.error || "Gagal memuat contoh latihan.");
     }
     setSession(data);
+    setQuestionsReady(true);
+    setQuestionsError(null);
+    setIsLoadingVisuals(false);
     setUseDemoMode(true);
     setReport(null);
     setStage("material");
@@ -115,9 +224,12 @@ export default function HomePage() {
     feedback?: AdaptiveFeedbackBundle;
     forceDemo?: boolean;
   }) => {
+    const runToken = ++runTokenRef.current;
     setErrorMsg(null);
+    setQuestionsError(null);
+    setQuestionsReady(false);
+    setIsLoadingVisuals(false);
     setSessionNumber(opts.nextSessionNumber);
-    setActiveAgentStep(0);
     setStage("generating");
 
     const startedAt = Date.now();
@@ -128,19 +240,23 @@ export default function HomePage() {
         return;
       }
 
-      // STEP 1: Agent 1 — Syllabus Collector
-      setActiveAgentStep(0);
+      // TAHAP CEPAT: Agent 1 (lokal 0ms pada sesi standar) + Agent 2 (Materi) dalam 1 panggilan
       let syllabus: SyllabusOutput;
+      let material: MaterialOutput;
       try {
-        const step1 = await callStepApi<{ syllabus: SyllabusOutput }>({
-          step: "syllabus",
+        const prepared = await callStepApi<{
+          syllabus: SyllabusOutput;
+          material: MaterialOutput;
+        }>({
+          step: "prepare",
           grade,
           subject,
           topicHint: topicHint.trim() || undefined,
           sessionNumber: opts.nextSessionNumber,
           previousFeedback: opts.feedback,
         });
-        syllabus = step1.syllabus;
+        syllabus = prepared.syllabus;
+        material = prepared.material;
       } catch (err) {
         if ((err as { useDemoFallback?: boolean }).useDemoFallback) {
           await loadDemoSession(opts);
@@ -149,66 +265,10 @@ export default function HomePage() {
         throw err;
       }
 
-      // STEP 2: Agent 2 — Material Researcher (menerima feedback Agent 4 jika ada)
-      setActiveAgentStep(1);
-      const step2 = await callStepApi<{ material: MaterialOutput }>({
-        step: "material",
-        grade,
-        subject,
-        sessionNumber: opts.nextSessionNumber,
-        syllabus,
-        previousFeedback: opts.feedback,
-      });
-      const material = step2.material;
+      if (runTokenRef.current !== runToken) return;
 
-      // STEP 3: Agent 3 — Question Generator (menerima feedback Agent 4 jika ada)
-      setActiveAgentStep(2);
-      const step3 = await callStepApi<{ questionBank: QuestionBankOutput }>({
-        step: "questions",
-        grade,
-        subject,
-        questionCount,
-        sessionNumber: opts.nextSessionNumber,
-        syllabus,
-        material,
-        previousFeedback: opts.feedback,
-      });
-      const questionBank = step3.questionBank;
-
-      // STEP 4: Agent 5 — Visual Illustrator (HANYA dipicu jika ada needsVisual === true)
-      const visualTargets = questionBank.questions.filter(
-        (q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim())
-      );
-
-      let visuals: VisualIllustration[] = [];
-      if (visualTargets.length > 0) {
-        setActiveAgentStep(3);
-        try {
-          const step5 = await callStepApi<{ visuals: VisualIllustration[] }>({
-            step: "visuals",
-            grade,
-            subject,
-            sessionNumber: opts.nextSessionNumber,
-            questions: questionBank.questions,
-          });
-          visuals = step5.visuals ?? [];
-        } catch {
-          // Jika Agent 5 lambat/gagal, kuis tetap lanjut dengan soal yang sudah siap!
-          visuals = [];
-        }
-      }
-
-      const visualMap = new Map(visuals.map((v) => [v.questionId, v]));
-      const enrichedQuestions: QuizQuestionWithVisual[] = questionBank.questions.map(
-        (q) => {
-          const illustration = visualMap.get(q.id);
-          return illustration
-            ? { ...q, illustration }
-            : { ...q, needsVisual: false, illustration: undefined };
-        }
-      );
-
-      const payload: QuizSessionPayload = {
+      // Langsung tampilkan halaman Materi agar anak bisa membaca tanpa menunggu soal selesai!
+      const initialSession: QuizSessionPayload = {
         sessionId: `sesi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         sessionNumber: opts.nextSessionNumber,
         grade,
@@ -216,25 +276,49 @@ export default function HomePage() {
         isDemoMode: false,
         syllabus,
         material,
-        adaptiveStrategyUsed: questionBank.adaptiveStrategyUsed,
-        questions: enrichedQuestions,
+        adaptiveStrategyUsed: "",
+        questions: [],
         telemetry: {
-          visualsRequested: visualTargets.length,
-          visualsGenerated: visuals.length,
+          visualsRequested: 0,
+          visualsGenerated: 0,
           generationTimeMs: Date.now() - startedAt,
         },
       };
 
-      setSession(payload);
+      setSession(initialSession);
       setUseDemoMode(false);
       setReport(null);
       setStage("material");
+
+      // Jalankan Agent 3 & Agent 5 di latar belakang saat anak membaca materi
+      void prefetchQuestionsAndVisuals({
+        runToken,
+        syllabus,
+        material,
+        nextSessionNumber: opts.nextSessionNumber,
+        feedback: opts.feedback,
+        startedAt,
+      });
     } catch (err) {
+      if (runTokenRef.current !== runToken) return;
       setErrorMsg(
         err instanceof Error ? err.message : "Terjadi kesalahan koneksi ke server."
       );
       setStage("setup");
     }
+  };
+
+  const handleRetryQuestions = () => {
+    if (!session) return;
+    const runToken = ++runTokenRef.current;
+    void prefetchQuestionsAndVisuals({
+      runToken,
+      syllabus: session.syllabus,
+      material: session.material,
+      nextSessionNumber: session.sessionNumber,
+      feedback: lastFeedback,
+      startedAt: Date.now(),
+    });
   };
 
   const handleStartInitial = (forceDemo = false) => {
@@ -273,7 +357,6 @@ export default function HomePage() {
 
       setReport(data);
 
-      // Simpan structured feedback dari Agent 4 untuk dikirim ke Agent 2 & Agent 3 di sesi berikutnya
       setLastFeedback({
         fromSessionNumber: session.sessionNumber,
         previousScore: data.score,
@@ -300,9 +383,13 @@ export default function HomePage() {
   };
 
   const handleResetHome = () => {
+    runTokenRef.current += 1;
     setStage("setup");
     setSession(null);
     setReport(null);
+    setQuestionsReady(false);
+    setQuestionsError(null);
+    setIsLoadingVisuals(false);
     setLastFeedback(undefined);
     setSessionNumber(1);
     setErrorMsg(null);
@@ -310,40 +397,40 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Navbar Ringkas & Sticky */}
-      <header className="sticky top-0 z-30 bg-cream/90 backdrop-blur border-b border-slate-200/70">
+      {/* Navbar Solid (tanpa backdrop-blur berlebih) */}
+      <header className="sticky top-0 z-30 bg-cream border-b-2 border-slate-200">
         <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleResetHome}
-            className="flex items-center gap-2.5 text-left group"
+            className="flex items-center gap-2.5 text-left"
           >
-            <span className="w-10 h-10 rounded-2xl bg-sky-500 text-white flex items-center justify-center shadow-playful-sky group-hover:scale-105 transition-transform">
-              <GraduationCap className="w-6 h-6" />
+            <span className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center">
+              <GraduationCap className="w-6 h-6" aria-hidden="true" />
             </span>
             <div>
               <div className="font-display font-bold text-lg text-slate-900 leading-none">
                 CerdasSD
               </div>
-              <div className="text-[11px] font-bold text-slate-500">
-                Latihan Ulangan AI SD 1–6
+              <div className="text-xs font-bold text-slate-700">
+                Latihan Ulangan SD Kelas 1-6
               </div>
             </div>
           </button>
 
           <div className="flex items-center gap-2">
             {session?.isDemoMode && stage !== "setup" && (
-              <span className="hidden sm:inline-block text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                Mode Pratinjau
+              <span className="hidden sm:inline-block text-xs font-extrabold px-2.5 py-1 rounded-md bg-sunny text-slate-900 border border-amber-400">
+                Mode Contoh
               </span>
             )}
             {stage !== "setup" && (
               <button
                 type="button"
                 onClick={handleResetHome}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-white border-2 border-slate-300 text-xs font-extrabold text-slate-900 hover:bg-slate-100"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Beranda
               </button>
             )}
@@ -354,8 +441,11 @@ export default function HomePage() {
       {/* Konten Utama */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5 sm:py-7">
         {errorMsg && (
-          <div className="mb-5 p-4 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-900 flex items-start gap-2.5 text-sm font-semibold">
-            <AlertCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+          <div
+            role="alert"
+            className="mb-5 p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 flex items-start gap-2.5 text-sm font-semibold"
+          >
+            <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -379,7 +469,6 @@ export default function HomePage() {
             mode="generating"
             sessionNumber={sessionNumber}
             hasAdaptiveFeedback={Boolean(lastFeedback)}
-            activeStep={activeAgentStep}
           />
         )}
 
@@ -387,17 +476,21 @@ export default function HomePage() {
           <MaterialBriefCard
             syllabus={session.syllabus}
             material={session.material}
-            adaptiveStrategyUsed={session.adaptiveStrategyUsed}
+            adaptiveStrategyUsed={session.adaptiveStrategyUsed || undefined}
             sessionNumber={session.sessionNumber}
-            questionCount={session.questions.length}
-            visualCount={session.telemetry.visualsGenerated}
+            questionCount={session.questions.length || questionCount}
+            questionsReady={questionsReady}
+            questionsError={questionsError}
+            isLoadingVisuals={isLoadingVisuals}
+            onRetryQuestions={handleRetryQuestions}
             onStartQuiz={() => setStage("quiz")}
           />
         )}
 
-        {stage === "quiz" && session && (
+        {stage === "quiz" && session && session.questions.length > 0 && (
           <QuizWorkspace
             session={session}
+            isLoadingVisuals={isLoadingVisuals}
             onBackToMaterial={() => setStage("material")}
             onSubmitQuiz={handleSubmitQuiz}
           />

@@ -9,17 +9,58 @@
   }
 
   button,
-  input {
+  input,
+  a,
+  select,
+  summary,
+  label[for] {
     touch-action: manipulation;
+  }
+
+  /* R-39: Affordance kursor konsisten untuk kontrol aktif dan nonaktif */
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  /* R-32: Indikator fokus keyboard kontras tinggi (>= 3:1 terhadap latar terang) */
+  :focus-visible {
+    outline: 3px solid #0369a1;
+    outline-offset: 2px;
+  }
+
+  /* R-39: Hentikan gerak non-esensial saat prefers-reduced-motion aktif */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer utilities {
   .card-soft {
-    @apply bg-white rounded-3xl border-2 border-slate-100 shadow-playful;
+    @apply bg-white rounded-2xl border-2 border-slate-200/80 shadow-playful;
   }
 
   .btn-touch {
-    @apply min-h-[48px] rounded-2xl font-bold transition-transform active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100;
+    @apply min-h-[48px] rounded-xl font-bold transition-colors active:translate-y-0.5 disabled:opacity-60 disabled:active:translate-y-0;
   }
 }

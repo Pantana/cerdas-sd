@@ -19,22 +19,20 @@ interface QuestionRendererProps {
   question: QuizQuestionWithVisual;
   questionIndex: number;
   value: StudentAnswerValue | undefined;
+  isLoadingVisuals?: boolean;
   onChange: (value: StudentAnswerValue) => void;
 }
 
-const FORMAT_LABELS: Record<QuestionFormat, { label: string; color: string }> = {
-  multiple_choice: { label: "Pilihan Ganda", color: "bg-sky-100 text-sky-800" },
-  short_answer: { label: "Isian Singkat", color: "bg-emerald-100 text-emerald-800" },
-  matching: { label: "Menjodohkan", color: "bg-violet-100 text-violet-800" },
-  true_false: { label: "Benar / Salah", color: "bg-amber-100 text-amber-800" },
-  story_problem: { label: "Soal Cerita", color: "bg-rose-100 text-rose-800" },
+const FORMAT_LABELS: Record<QuestionFormat, string> = {
+  multiple_choice: "Pilihan Ganda",
+  short_answer: "Isian Singkat",
+  matching: "Menjodohkan",
+  true_false: "Benar / Salah",
+  story_problem: "Soal Cerita",
 };
 
 const OPTION_LETTERS = ["A", "B", "C", "D", "E"];
 
-/**
- * Pengacakan deterministik kolom kanan untuk soal menjodohkan agar tidak berubah saat re-render.
- */
 function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
   const arr = [...items];
   let seed = 0;
@@ -53,18 +51,17 @@ export default function QuestionRenderer({
   question,
   questionIndex,
   value,
+  isLoadingVisuals = false,
   onChange,
 }: QuestionRendererProps) {
   const [showHint, setShowHint] = useState(false);
   const [activeLeftId, setActiveLeftId] = useState<string | null>(null);
 
-  // Reset hint & pilihan menjodohkan saat berpindah soal
   React.useEffect(() => {
     setShowHint(false);
     setActiveLeftId(null);
   }, [question.id]);
 
-  const formatInfo = FORMAT_LABELS[question.format];
   const shuffledRightOptions = useMemo(() => {
     if (!question.matchingPairs) return [];
     return deterministicShuffle(
@@ -80,58 +77,65 @@ export default function QuestionRenderer({
     if (!activeLeftId) return;
     const nextMap = { ...matchingValue, [activeLeftId]: rightText };
     onChange(nextMap);
-    // Otomatis pindah fokus ke pasangan kiri berikutnya yang belum terisi
     const nextUnfilled = question.matchingPairs?.find(
       (p) => p.id !== activeLeftId && !nextMap[p.id]
     );
     setActiveLeftId(nextUnfilled?.id ?? null);
   };
 
+  const hasOptions = Array.isArray(question.options) && question.options.length > 0;
+  const hasMatchingPairs =
+    Array.isArray(question.matchingPairs) && question.matchingPairs.length > 0;
+
   return (
-    <div className="card-soft p-5 sm:p-6 space-y-5 animate-pop-in">
+    <div className="card-soft p-5 sm:p-6 space-y-5">
       {/* Metadata Soal */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center justify-center h-7 px-3 rounded-full bg-slate-900 text-white text-xs font-extrabold">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+          <span className="inline-flex items-center justify-center h-7 px-3 rounded-lg bg-slate-900 text-white">
             Soal {questionIndex + 1}
           </span>
-          <span
-            className={`inline-flex items-center h-7 px-3 rounded-full text-xs font-extrabold ${formatInfo.color}`}
-          >
-            {formatInfo.label}
+          <span className="inline-flex items-center h-7 px-3 rounded-lg bg-skysoft text-sky-900 border border-sky-200">
+            {FORMAT_LABELS[question.format]}
           </span>
-          <span className="inline-flex items-center h-7 px-2.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold capitalize">
+          <span className="inline-flex items-center h-7 px-2.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 capitalize">
             {question.difficulty}
           </span>
         </div>
 
         <button
           type="button"
+          aria-expanded={showHint}
           onClick={() => setShowHint((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sunny hover:bg-amber-200/80 text-amber-900 text-xs font-extrabold border border-amber-300 transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg bg-sunny hover:bg-amber-200 text-slate-900 text-xs font-extrabold border-2 border-amber-300"
         >
-          <HelpCircle className="w-4 h-4 text-amber-600" />
-          {showHint ? "Tutup Petunjuk" : "Petunjuk"}
+          <HelpCircle className="w-4 h-4 text-amber-800" aria-hidden="true" />
+          {showHint ? "Tutup Petunjuk" : "Lihat Petunjuk"}
         </button>
       </div>
 
-      {/* Kotak Petunjuk Opsional */}
+      {/* Kotak Petunjuk */}
       {showHint && (
-        <div className="p-3.5 rounded-2xl bg-sunny border-2 border-amber-200 text-amber-950 text-sm font-semibold animate-pop-in">
-          💡 <span className="font-extrabold">Petunjuk:</span> {question.hint}
+        <div className="p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm font-semibold">
+          <span className="font-extrabold text-amber-900">Petunjuk: </span>
+          {question.hint}
         </div>
       )}
 
-      {/* Ilustrasi Inline SVG dari Agent 5 (Hanya tampil jika needsVisual=true & tersedia) */}
-      {question.illustration && (
-        <SafeSvgIllustration illustration={question.illustration} />
+      {/* Ilustrasi Inline SVG dari Agent 5 (Lazy-loaded tanpa layout shift) */}
+      {(question.illustration || (question.needsVisual && isLoadingVisuals)) && (
+        <SafeSvgIllustration
+          illustration={question.illustration}
+          needsVisual={question.needsVisual}
+          isLoadingVisual={isLoadingVisuals}
+        />
       )}
 
       {/* Kotak Narasi Khusus Soal Cerita */}
       {question.format === "story_problem" && question.storyContext && (
-        <div className="p-4 rounded-2xl bg-peachsoft/80 border-2 border-orange-200 text-slate-800 space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-orange-700">
-            <BookOpen className="w-4 h-4" />
+        <div className="p-4 rounded-xl bg-sunny/70 border-2 border-amber-300 text-slate-900 space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-900">
+            <BookOpen className="w-4 h-4" aria-hidden="true" />
             Cerita Singkat
           </div>
           <p className="text-sm sm:text-base leading-relaxed font-semibold">
@@ -141,36 +145,34 @@ export default function QuestionRenderer({
       )}
 
       {/* Teks Pertanyaan Utama */}
-      <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+      <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug">
         {question.prompt}
-      </h2>
+      </h1>
 
-      {/* ================================================================= */}
-      {/* FORMAT 1 & 5: MULTIPLE CHOICE & STORY PROBLEM (Opsi Besar Sentuh) */}
-      {/* ================================================================= */}
+      {/* FORMAT 1 & 5: MULTIPLE CHOICE & STORY PROBLEM */}
       {(question.format === "multiple_choice" ||
         question.format === "story_problem") &&
-        Array.isArray(question.options) &&
-        question.options.length > 0 && (
+        hasOptions && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {question.options.map((opt, idx) => {
+            {question.options!.map((opt, idx) => {
               const selected = value === opt;
               return (
                 <button
                   key={opt}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => onChange(opt)}
-                  className={`min-h-[56px] flex items-center gap-3 p-3.5 rounded-2xl border-2 text-left transition-all active:scale-[0.98] ${
+                  className={`min-h-[56px] flex items-center gap-3 p-3.5 rounded-xl border-2 text-left transition-colors ${
                     selected
-                      ? "bg-sky-500 border-sky-600 text-white shadow-playful-sky"
-                      : "bg-slate-50/80 border-slate-200 text-slate-800 hover:border-sky-300 hover:bg-skysoft/50"
+                      ? "bg-sky-700 border-sky-800 text-white shadow-playful-sky"
+                      : "bg-white border-slate-300 text-slate-900 hover:border-sky-600 hover:bg-skysoft/60"
                   }`}
                 >
                   <span
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-sm shrink-0 ${
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center font-display font-bold text-sm shrink-0 ${
                       selected
-                        ? "bg-white text-sky-600"
-                        : "bg-white border border-slate-200 text-slate-700"
+                        ? "bg-white text-sky-900"
+                        : "bg-slate-100 border border-slate-300 text-slate-900"
                     }`}
                   >
                     {OPTION_LETTERS[idx] ?? idx + 1}
@@ -182,23 +184,21 @@ export default function QuestionRenderer({
           </div>
         )}
 
-      {/* ================================================================= */}
-      {/* FORMAT 2: TRUE / FALSE (Dua Kartu Besar Kontras Ramah Jari)        */}
-      {/* ================================================================= */}
+      {/* FORMAT 2: TRUE / FALSE */}
       {question.format === "true_false" && (
         <div className="grid grid-cols-2 gap-3.5">
           {[
             {
               label: "Benar",
               icon: CheckCircle2,
-              active: "bg-emerald-500 border-emerald-600 text-white shadow-playful-mint",
-              idle: "bg-mintsoft border-emerald-200 text-emerald-900 hover:border-emerald-400",
+              active: "bg-emerald-700 border-emerald-800 text-white shadow-playful-mint",
+              idle: "bg-mintsoft border-emerald-300 text-slate-900 hover:border-emerald-700",
             },
             {
               label: "Salah",
               icon: XCircle,
-              active: "bg-rose-500 border-rose-600 text-white shadow-playful",
-              idle: "bg-rose-50 border-rose-200 text-rose-900 hover:border-rose-400",
+              active: "bg-rose-700 border-rose-800 text-white shadow-playful",
+              idle: "bg-rose-50 border-rose-300 text-slate-900 hover:border-rose-700",
             },
           ].map((choice) => {
             const Icon = choice.icon;
@@ -207,12 +207,13 @@ export default function QuestionRenderer({
               <button
                 key={choice.label}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => onChange(choice.label)}
-                className={`min-h-[76px] flex flex-col sm:flex-row items-center justify-center gap-2 p-4 rounded-2xl border-2 font-display text-lg font-bold transition-all active:scale-[0.98] ${
+                className={`min-h-[72px] flex flex-col sm:flex-row items-center justify-center gap-2 p-4 rounded-xl border-2 font-display text-lg font-bold transition-colors ${
                   selected ? choice.active : choice.idle
                 }`}
               >
-                <Icon className="w-6 h-6" />
+                <Icon className="w-6 h-6" aria-hidden="true" />
                 {choice.label}
               </button>
             );
@@ -220,20 +221,16 @@ export default function QuestionRenderer({
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* FORMAT 3: SHORT ANSWER (+ Fallback Aman jika opsi tidak tersedia) */}
-      {/* ================================================================= */}
+      {/* FORMAT 3: SHORT ANSWER (+ Fallback aman jika opsi/pasangan tidak tersedia) */}
       {(question.format === "short_answer" ||
         ((question.format === "multiple_choice" ||
           question.format === "story_problem") &&
-          (!Array.isArray(question.options) || question.options.length === 0)) ||
-        (question.format === "matching" &&
-          (!Array.isArray(question.matchingPairs) ||
-            question.matchingPairs.length === 0))) && (
+          !hasOptions) ||
+        (question.format === "matching" && !hasMatchingPairs)) && (
         <div className="space-y-2">
           <label
             htmlFor={`short-${question.id}`}
-            className="block text-xs font-extrabold uppercase tracking-wide text-slate-500"
+            className="block text-xs font-extrabold uppercase tracking-wide text-slate-800"
           >
             Ketik Jawabanmu di Sini
           </label>
@@ -244,52 +241,50 @@ export default function QuestionRenderer({
             value={typeof value === "string" ? value : ""}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Tulis jawabanmu..."
-            className="w-full min-h-[56px] px-4 rounded-2xl border-2 border-emerald-200 bg-mintsoft/40 text-lg font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors"
+            className="w-full min-h-[56px] px-4 rounded-xl border-2 border-emerald-400 bg-white text-lg font-bold text-slate-900 placeholder:text-slate-600 focus:border-emerald-700"
           />
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* FORMAT 4: MATCHING (Tap-to-Pair Ramah Layar Sentuh Android & PC)  */}
-      {/* ================================================================= */}
-      {question.format === "matching" && question.matchingPairs && (
+      {/* FORMAT 4: MATCHING (Tap-to-Pair Ramah Layar Sentuh & Keyboard) */}
+      {question.format === "matching" && hasMatchingPairs && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-violet-800 bg-lavender px-3.5 py-2.5 rounded-2xl">
-            <Link2 className="w-4 h-4 shrink-0 text-violet-600" />
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-sky-900 bg-skysoft border border-sky-200 px-3.5 py-2.5 rounded-xl">
+            <Link2 className="w-4 h-4 shrink-0 text-sky-800" aria-hidden="true" />
             <span>
-              Ketuk 1 kotak di <strong>Kiri</strong>, lalu ketuk pasangannya di{" "}
+              Pilih 1 kotak di <strong>Kiri</strong>, lalu pilih pasangannya di{" "}
               <strong>Kanan</strong>.
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Kolom Kiri */}
             <div className="space-y-2">
-              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-500 px-1">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800 px-1">
                 Pilihan Kiri
               </div>
-              {question.matchingPairs.map((pair, idx) => {
+              {question.matchingPairs!.map((pair, idx) => {
                 const isActive = activeLeftId === pair.id;
                 const pairedRight = matchingValue[pair.id];
                 return (
                   <button
                     key={pair.id}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => setActiveLeftId(pair.id)}
-                    className={`w-full min-h-[54px] p-3 rounded-2xl border-2 text-left transition-all flex items-center justify-between gap-2 ${
+                    className={`w-full min-h-[54px] p-3 rounded-xl border-2 text-left transition-colors flex items-center justify-between gap-2 ${
                       isActive
-                        ? "bg-violet-600 border-violet-700 text-white shadow-playful"
+                        ? "bg-sky-700 border-sky-800 text-white"
                         : pairedRight
-                          ? "bg-emerald-50 border-emerald-300 text-slate-900"
-                          : "bg-white border-slate-200 text-slate-800 hover:border-violet-300"
+                          ? "bg-mintsoft border-emerald-400 text-slate-900"
+                          : "bg-white border-slate-300 text-slate-900 hover:border-sky-600"
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                        className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-extrabold shrink-0 ${
                           isActive
-                            ? "bg-white text-violet-700"
-                            : "bg-slate-100 text-slate-700"
+                            ? "bg-white text-sky-900"
+                            : "bg-slate-200 text-slate-900"
                         }`}
                       >
                         {idx + 1}
@@ -298,13 +293,13 @@ export default function QuestionRenderer({
                     </div>
                     {pairedRight && (
                       <span
-                        className={`text-xs font-extrabold px-2 py-1 rounded-lg truncate max-w-[115px] ${
+                        className={`text-xs font-extrabold px-2 py-1 rounded-md truncate max-w-[120px] ${
                           isActive
-                            ? "bg-white/20 text-white"
-                            : "bg-emerald-200/80 text-emerald-900"
+                            ? "bg-sky-900 text-white"
+                            : "bg-emerald-700 text-white"
                         }`}
                       >
-                        → {pairedRight}
+                        {pairedRight}
                       </span>
                     )}
                   </button>
@@ -312,9 +307,8 @@ export default function QuestionRenderer({
               })}
             </div>
 
-            {/* Kolom Kanan */}
             <div className="space-y-2">
-              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-500 px-1">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800 px-1">
                 Pasangan Kanan
               </div>
               {shuffledRightOptions.map((rightText) => {
@@ -328,19 +322,19 @@ export default function QuestionRenderer({
                     type="button"
                     disabled={!activeLeftId}
                     onClick={() => handleSelectRight(rightText)}
-                    className={`w-full min-h-[54px] p-3 rounded-2xl border-2 text-left font-bold text-sm transition-all flex items-center justify-between gap-2 ${
+                    className={`w-full min-h-[54px] p-3 rounded-xl border-2 text-left font-bold text-sm transition-colors flex items-center justify-between gap-2 ${
                       isUsedByActive
-                        ? "bg-violet-100 border-violet-500 text-violet-900"
+                        ? "bg-sky-100 border-sky-700 text-slate-900"
                         : activeLeftId
-                          ? "bg-skysoft/60 border-sky-300 text-slate-900 hover:bg-sky-100 cursor-pointer"
+                          ? "bg-white border-sky-500 text-slate-900 hover:bg-skysoft"
                           : isUsedBy
-                            ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
-                            : "bg-slate-50 border-slate-200 text-slate-600"
+                            ? "bg-mintsoft border-emerald-400 text-slate-900"
+                            : "bg-slate-100 border-slate-300 text-slate-700"
                     }`}
                   >
                     <span>{rightText}</span>
                     {isUsedBy && (
-                      <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
+                      <span className="text-xs font-extrabold px-2 py-0.5 rounded-md bg-emerald-700 text-white">
                         Dipilih
                       </span>
                     )}

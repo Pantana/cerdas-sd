@@ -19,7 +19,7 @@ import type {
 export const maxDuration = 60;
 
 interface StepRequestBody {
-  step: "syllabus" | "material" | "questions" | "visuals";
+  step: "prepare" | "syllabus" | "material" | "questions" | "visuals";
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
@@ -67,6 +67,24 @@ export async function POST(request: Request) {
     }
 
     switch (body.step) {
+      case "prepare": {
+        // Gabungkan Agent 1 (instan lokal untuk sesi standar) + Agent 2 dalam 1 panggilan cepat
+        const syllabus = await runAgent1Syllabus({
+          grade,
+          subject,
+          topicHint: body.topicHint,
+          sessionNumber,
+          previousFeedback: body.previousFeedback,
+        });
+        const material = await runAgent2Material({
+          grade,
+          subject,
+          syllabus,
+          previousFeedback: body.previousFeedback,
+        });
+        return NextResponse.json({ syllabus, material }, { status: 200 });
+      }
+
       case "syllabus": {
         const syllabus = await runAgent1Syllabus({
           grade,

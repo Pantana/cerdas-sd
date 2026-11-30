@@ -17,9 +17,9 @@ const quicksand = Quicksand({
 });
 
 export const metadata: Metadata = {
-  title: "CerdasSD — Latihan Ulangan Interaktif AI untuk Kelas 1–6 SD",
+  title: "CerdasSD: Latihan Ulangan Interaktif SD Kelas 1-6",
   description:
-    "Aplikasi latihan ulangan adaptif Kurikulum Merdeka SD kelas 1–6 berbasis 5 AI Agent yang ringan, interaktif, dan ramah anak.",
+    "Aplikasi latihan ulangan adaptif Kurikulum Merdeka SD kelas 1-6 yang ringan, interaktif, dan ramah anak di HP Android maupun laptop.",
 };
 
 export const viewport: Viewport = {
@@ -36,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className={`${nunito.variable} ${quicksand.variable}`}>
-      <body className="min-h-screen bg-cream text-slate-800 font-sans antialiased selection:bg-sky-200">
+      <body className="min-h-screen bg-cream text-slate-900 font-sans antialiased selection:bg-sky-200">
         {children}
       </body>
     </html>

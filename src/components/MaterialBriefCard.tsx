@@ -1,39 +1,32 @@
 "use client";
 
 import React from "react";
-import { Lightbulb, Sparkles, ArrowRight, BookOpenCheck, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  BookOpenCheck,
+  Lightbulb,
+  RefreshCw,
+} from "lucide-react";
 import type { MaterialOutput, SyllabusOutput } from "@/types/agents";
 
 interface MaterialBriefCardProps {
   syllabus: SyllabusOutput;
   material: MaterialOutput;
-  adaptiveStrategyUsed: string;
+  adaptiveStrategyUsed?: string;
   sessionNumber: number;
   questionCount: number;
-  visualCount: number;
+  questionsReady: boolean;
+  questionsError: string | null;
+  isLoadingVisuals: boolean;
+  onRetryQuestions: () => void;
   onStartQuiz: () => void;
 }
 
-const MODE_BADGE: Record<
-  MaterialOutput["pedagogicalMode"],
-  { label: string; style: string }
-> = {
-  normal: {
-    label: "Materi Baru • Agent 2",
-    style: "bg-sky-100 text-sky-800 border-sky-200",
-  },
-  remedial: {
-    label: "Mode Penguatan Dasar (Remedial)",
-    style: "bg-amber-100 text-amber-900 border-amber-300",
-  },
-  reinforce: {
-    label: "Mode Pemantapan Konsep",
-    style: "bg-emerald-100 text-emerald-900 border-emerald-300",
-  },
-  enrichment: {
-    label: "Mode Tantangan Pengayaan",
-    style: "bg-violet-100 text-violet-900 border-violet-300",
-  },
+const MODE_LABEL: Record<MaterialOutput["pedagogicalMode"], string> = {
+  normal: "Materi Inti",
+  remedial: "Mode Penguatan Dasar (Remedial)",
+  reinforce: "Mode Pemantapan Konsep",
+  enrichment: "Mode Tantangan Pengayaan",
 };
 
 export default function MaterialBriefCard({
@@ -42,41 +35,37 @@ export default function MaterialBriefCard({
   adaptiveStrategyUsed,
   sessionNumber,
   questionCount,
-  visualCount,
+  questionsReady,
+  questionsError,
+  isLoadingVisuals,
+  onRetryQuestions,
   onStartQuiz,
 }: MaterialBriefCardProps) {
-  const badge = MODE_BADGE[material.pedagogicalMode];
-
   return (
-    <div className="space-y-5 animate-pop-in">
+    <div className="space-y-5">
       {/* Header Materi */}
-      <section className="card-soft p-5 sm:p-6 bg-gradient-to-br from-white to-skysoft/50 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${badge.style}`}
-          >
-            <BookOpenCheck className="w-3.5 h-3.5" />
-            {badge.label}
+      <section className="card-soft p-5 sm:p-6 bg-skysoft/60 border-sky-200 space-y-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sky-800 text-white">
+            <BookOpenCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            {MODE_LABEL[material.pedagogicalMode]}
           </span>
-          <span className="text-xs font-bold text-slate-600 bg-white px-3 py-1 rounded-full border border-slate-200">
-            Sesi #{sessionNumber} • {syllabus.phase}
-          </span>
-          <span className="text-xs font-bold text-slate-600 bg-white px-3 py-1 rounded-full border border-slate-200">
-            {questionCount} Soal ({visualCount} Ilustrasi Ringan)
+          <span className="text-slate-800 bg-white px-3 py-1 rounded-lg border border-slate-300">
+            Sesi #{sessionNumber} ({syllabus.phase})
           </span>
         </div>
 
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
           {material.title}
         </h1>
-        <p className="text-sm sm:text-base text-slate-700">{material.introMessage}</p>
+        <p className="text-sm sm:text-base text-slate-800">{material.introMessage}</p>
 
         {material.remedialSpotlight && (
-          <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-sunny border-2 border-amber-200 text-amber-950 text-sm">
-            <RefreshCw className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm">
+            <RefreshCw className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" aria-hidden="true" />
             <div>
-              <div className="font-extrabold text-xs uppercase tracking-wide text-amber-700">
-                Penyesuaian Adaptif dari Evaluasi Sebelumnya
+              <div className="font-extrabold text-xs uppercase tracking-wide text-amber-900">
+                Penyesuaian dari Evaluasi Sebelumnya
               </div>
               <p className="mt-0.5 font-medium">{material.remedialSpotlight}</p>
             </div>
@@ -84,66 +73,107 @@ export default function MaterialBriefCard({
         )}
       </section>
 
-      {/* Poin Inti Materi (Grid responsif) */}
-      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Poin Inti Materi dengan variasi ritme: poin pertama menonjol */}
+      <section className="grid grid-cols-1 md:grid-cols-12 gap-4">
         {material.keyPoints.map((point, index) => (
           <article
             key={point.title}
-            className="card-soft p-5 flex flex-col justify-between gap-3 hover:border-sky-200 transition-colors"
+            className={`card-soft p-5 flex flex-col justify-between gap-3 ${
+              index === 0 && material.keyPoints.length === 3
+                ? "md:col-span-12 lg:col-span-5 bg-white border-sky-300"
+                : material.keyPoints.length === 3
+                  ? "md:col-span-6 lg:col-span-7"
+                  : "md:col-span-6"
+            }`}
           >
             <div className="space-y-2">
-              <div className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sky-100 text-sky-700 font-display font-bold text-sm">
+              <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sky-700 text-white font-display font-bold text-sm">
                 {index + 1}
               </div>
               <h2 className="font-display text-lg font-bold text-slate-900">
                 {point.title}
               </h2>
-              <p className="text-sm text-slate-700 leading-relaxed">{point.explanation}</p>
+              <p className="text-sm text-slate-800 leading-relaxed">{point.explanation}</p>
             </div>
-            <div className="p-3 rounded-2xl bg-mintsoft/80 border border-emerald-200 text-xs sm:text-sm text-emerald-950">
-              <span className="font-extrabold text-emerald-700">Contoh: </span>
+            <div className="p-3 rounded-xl bg-mintsoft border border-emerald-300 text-xs sm:text-sm text-slate-900">
+              <span className="font-extrabold text-emerald-900">Contoh: </span>
               {point.example}
             </div>
           </article>
         ))}
       </section>
 
-      {/* Fun Fact & Info Silabus Ringkas */}
+      {/* Fakta Seru & Status Kesiapan Soal */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 flex items-start gap-3 p-4 rounded-3xl bg-lavender border-2 border-violet-200 text-violet-950">
-          <div className="w-10 h-10 rounded-2xl bg-white flex items-center justify-center shrink-0 text-violet-600">
-            <Lightbulb className="w-5 h-5" />
+        <div className="lg:col-span-8 flex items-start gap-3 p-4 rounded-2xl bg-sunny border-2 border-amber-300 text-slate-900">
+          <div className="w-10 h-10 rounded-xl bg-white border border-amber-300 flex items-center justify-center shrink-0 text-amber-800">
+            <Lightbulb className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <div className="text-xs font-extrabold uppercase tracking-wide text-violet-700">
-              Fakta Seru & Trik Cepat
+            <div className="text-xs font-extrabold uppercase tracking-wide text-amber-900">
+              Tips Ingat Cepat
             </div>
             <p className="text-sm font-semibold mt-0.5">{material.funFact}</p>
           </div>
         </div>
 
-        <div className="lg:col-span-5 flex items-start gap-3 p-4 rounded-3xl bg-white border-2 border-slate-100 text-slate-700">
-          <div className="w-10 h-10 rounded-2xl bg-skysoft flex items-center justify-center shrink-0 text-sky-600">
-            <Sparkles className="w-5 h-5" />
+        <div className="lg:col-span-4 p-4 rounded-2xl bg-white border-2 border-slate-200 text-slate-800 text-xs sm:text-sm space-y-1">
+          <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+            Status Bank Soal
           </div>
-          <div className="text-xs sm:text-sm">
-            <div className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
-              Strategi Agent 3
-            </div>
-            <p className="mt-0.5 font-medium">{adaptiveStrategyUsed}</p>
-          </div>
+          {questionsReady ? (
+            <p className="font-bold text-emerald-800">
+              {questionCount} soal sudah siap dikerjakan.
+              {isLoadingVisuals ? " Gambar sedang dimuat di latar belakang." : ""}
+            </p>
+          ) : questionsError ? (
+            <p className="font-bold text-rose-800">Gagal memuat soal di latar belakang.</p>
+          ) : (
+            <p className="font-bold text-sky-800">
+              Sedang meracik soal sambil kamu membaca materi ini...
+            </p>
+          )}
+          {adaptiveStrategyUsed && (
+            <p className="text-xs text-slate-700 pt-1">{adaptiveStrategyUsed}</p>
+          )}
         </div>
       </section>
 
-      {/* Tombol Mulai Kuis — besar & ramah sentuhan */}
+      {/* Error State jika prefetch Agent 3 gagal */}
+      {questionsError && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 text-sm font-semibold">
+            <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{questionsError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onRetryQuestions}
+            className="btn-touch shrink-0 px-5 bg-rose-700 hover:bg-rose-800 text-white text-sm"
+          >
+            Coba Siapkan Soal Lagi
+          </button>
+        </div>
+      )}
+
+      {/* Tombol Mulai Latihan */}
       <div className="sticky bottom-3 z-20 pt-2">
         <button
           type="button"
+          disabled={!questionsReady}
           onClick={onStartQuiz}
-          className="btn-touch w-full sm:w-auto sm:min-w-[280px] sm:mx-auto flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-7 py-4 text-base sm:text-lg shadow-playful-mint"
+          className={`btn-touch w-full sm:w-auto sm:min-w-[300px] sm:mx-auto flex items-center justify-center gap-2 px-7 py-4 text-base sm:text-lg ${
+            questionsReady
+              ? "bg-emerald-700 hover:bg-emerald-800 text-white shadow-playful-mint"
+              : "bg-slate-300 text-slate-800 border-2 border-slate-400"
+          }`}
         >
-          Aku Paham, Mulai Latihan Soal!
-          <ArrowRight className="w-5 h-5" />
+          {questionsReady
+            ? `Mulai Latihan (${questionCount} Soal Siap)`
+            : "Menyiapkan Soal Sambil Kamu Membaca..."}
         </button>
       </div>
     </div>
