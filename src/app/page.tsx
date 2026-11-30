@@ -11,9 +11,14 @@ import type {
   AdaptiveFeedbackBundle,
   EvaluationReportOutput,
   GradeLevel,
+  MaterialOutput,
+  QuestionBankOutput,
+  QuizQuestionWithVisual,
   QuizSessionPayload,
   StudentSubmissionItem,
   SubjectName,
+  SyllabusOutput,
+  VisualIllustration,
 } from "@/types/agents";
 
 type AppStage =
@@ -24,6 +29,26 @@ type AppStage =
   | "evaluating"
   | "report";
 
+/**
+ * Helper parsing JSON aman agar respons teks/HTML dari timeout server (misal Vercel 504)
+ * tidak memunculkan error mentah "Unexpected token ... is not valid JSON".
+ */
+async function safeParseJson<T>(res: Response): Promise<T> {
+  const raw = await res.text();
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    if (res.status === 504 || res.status === 502 || res.status === 503) {
+      throw new Error(
+        "Server sedang sibuk atau waktu tunggu habis. Silakan ketuk tombol Mulai sekali lagi ya!"
+      );
+    }
+    throw new Error(
+      `Server mengembalikan respons tidak terduga (kode ${res.status}). Silakan coba lagi sebentar.`
+    );
+  }
+}
+
 export default function HomePage() {
   const [stage, setStage] = useState<AppStage>("setup");
   const [grade, setGrade] = useState<GradeLevel>(4);
@@ -31,6 +56,7 @@ export default function HomePage() {
   const [topicHint, setTopicHint] = useState("");
   const [questionCount, setQuestionCount] = useState(5);
   const [sessionNumber, setSessionNumber] = useState(1);
+  const [activeAgentStep, setActiveAgentStep] = useState(0);
 
   const [session, setSession] = useState<QuizSessionPayload | null>(null);
   const [report, setReport] = useState<EvaluationReportOutput | null>(null);
@@ -40,6 +66,50 @@ export default function HomePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [useDemoMode, setUseDemoMode] = useState(false);
 
+  const callStepApi = async <T,>(payload: Record<string, unknown>): Promise<T> => {
+    const res = await fetch("/api/quiz/step", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await safeParseJson<T & { error?: string; useDemoFallback?: boolean }>(res);
+    if (!res.ok) {
+      const err = new Error(data.error || "Gagal menjalankan AI Agent.") as Error & {
+        useDemoFallback?: boolean;
+      };
+      err.useDemoFallback = data.useDemoFallback;
+      throw err;
+    }
+    return data;
+  };
+
+  const loadDemoSession = async (opts: {
+    nextSessionNumber: number;
+    feedback?: AdaptiveFeedbackBundle;
+  }) => {
+    const res = await fetch("/api/quiz/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grade,
+        subject,
+        topicHint: topicHint.trim() || undefined,
+        questionCount,
+        sessionNumber: opts.nextSessionNumber,
+        previousFeedback: opts.feedback,
+        forceDemo: true,
+      }),
+    });
+    const data = await safeParseJson<QuizSessionPayload & { error?: string }>(res);
+    if (!res.ok) {
+      throw new Error(data.error || "Gagal memuat mode pratinjau.");
+    }
+    setSession(data);
+    setUseDemoMode(true);
+    setReport(null);
+    setStage("material");
+  };
+
   const startSession = async (opts: {
     nextSessionNumber: number;
     feedback?: AdaptiveFeedbackBundle;
@@ -47,31 +117,116 @@ export default function HomePage() {
   }) => {
     setErrorMsg(null);
     setSessionNumber(opts.nextSessionNumber);
+    setActiveAgentStep(0);
     setStage("generating");
 
+    const startedAt = Date.now();
+
     try {
-      const res = await fetch("/api/quiz/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      if (opts.forceDemo) {
+        await loadDemoSession(opts);
+        return;
+      }
+
+      // STEP 1: Agent 1 — Syllabus Collector
+      setActiveAgentStep(0);
+      let syllabus: SyllabusOutput;
+      try {
+        const step1 = await callStepApi<{ syllabus: SyllabusOutput }>({
+          step: "syllabus",
           grade,
           subject,
           topicHint: topicHint.trim() || undefined,
-          questionCount,
           sessionNumber: opts.nextSessionNumber,
           previousFeedback: opts.feedback,
-          forceDemo: opts.forceDemo,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal menyiapkan sesi latihan.");
+        });
+        syllabus = step1.syllabus;
+      } catch (err) {
+        if ((err as { useDemoFallback?: boolean }).useDemoFallback) {
+          await loadDemoSession(opts);
+          return;
+        }
+        throw err;
       }
 
-      const payload = data as QuizSessionPayload;
+      // STEP 2: Agent 2 — Material Researcher (menerima feedback Agent 4 jika ada)
+      setActiveAgentStep(1);
+      const step2 = await callStepApi<{ material: MaterialOutput }>({
+        step: "material",
+        grade,
+        subject,
+        sessionNumber: opts.nextSessionNumber,
+        syllabus,
+        previousFeedback: opts.feedback,
+      });
+      const material = step2.material;
+
+      // STEP 3: Agent 3 — Question Generator (menerima feedback Agent 4 jika ada)
+      setActiveAgentStep(2);
+      const step3 = await callStepApi<{ questionBank: QuestionBankOutput }>({
+        step: "questions",
+        grade,
+        subject,
+        questionCount,
+        sessionNumber: opts.nextSessionNumber,
+        syllabus,
+        material,
+        previousFeedback: opts.feedback,
+      });
+      const questionBank = step3.questionBank;
+
+      // STEP 4: Agent 5 — Visual Illustrator (HANYA dipicu jika ada needsVisual === true)
+      const visualTargets = questionBank.questions.filter(
+        (q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim())
+      );
+
+      let visuals: VisualIllustration[] = [];
+      if (visualTargets.length > 0) {
+        setActiveAgentStep(3);
+        try {
+          const step5 = await callStepApi<{ visuals: VisualIllustration[] }>({
+            step: "visuals",
+            grade,
+            subject,
+            sessionNumber: opts.nextSessionNumber,
+            questions: questionBank.questions,
+          });
+          visuals = step5.visuals ?? [];
+        } catch {
+          // Jika Agent 5 lambat/gagal, kuis tetap lanjut dengan soal yang sudah siap!
+          visuals = [];
+        }
+      }
+
+      const visualMap = new Map(visuals.map((v) => [v.questionId, v]));
+      const enrichedQuestions: QuizQuestionWithVisual[] = questionBank.questions.map(
+        (q) => {
+          const illustration = visualMap.get(q.id);
+          return illustration
+            ? { ...q, illustration }
+            : { ...q, needsVisual: false, illustration: undefined };
+        }
+      );
+
+      const payload: QuizSessionPayload = {
+        sessionId: `sesi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sessionNumber: opts.nextSessionNumber,
+        grade,
+        subject,
+        isDemoMode: false,
+        syllabus,
+        material,
+        adaptiveStrategyUsed: questionBank.adaptiveStrategyUsed,
+        questions: enrichedQuestions,
+        telemetry: {
+          visualsRequested: visualTargets.length,
+          visualsGenerated: visuals.length,
+          generationTimeMs: Date.now() - startedAt,
+        },
+      };
+
       setSession(payload);
-      setUseDemoMode(payload.isDemoMode);
+      setUseDemoMode(false);
       setReport(null);
       setStage("material");
     } catch (err) {
@@ -111,20 +266,19 @@ export default function HomePage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await safeParseJson<EvaluationReportOutput & { error?: string }>(res);
       if (!res.ok) {
         throw new Error(data.error || "Gagal mengevaluasi jawaban.");
       }
 
-      const evalReport = data as EvaluationReportOutput;
-      setReport(evalReport);
+      setReport(data);
 
       // Simpan structured feedback dari Agent 4 untuk dikirim ke Agent 2 & Agent 3 di sesi berikutnya
       setLastFeedback({
         fromSessionNumber: session.sessionNumber,
-        previousScore: evalReport.score,
-        feedbackForAgent2: evalReport.feedbackForAgent2,
-        feedbackForAgent3: evalReport.feedbackForAgent3,
+        previousScore: data.score,
+        feedbackForAgent2: data.feedbackForAgent2,
+        feedbackForAgent3: data.feedbackForAgent3,
       });
 
       setStage("report");
@@ -225,6 +379,7 @@ export default function HomePage() {
             mode="generating"
             sessionNumber={sessionNumber}
             hasAdaptiveFeedback={Boolean(lastFeedback)}
+            activeStep={activeAgentStep}
           />
         )}
 

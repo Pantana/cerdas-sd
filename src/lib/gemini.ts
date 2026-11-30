@@ -6,7 +6,6 @@ export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_M
 const FALLBACK_MODELS = [
   DEFAULT_GEMINI_MODEL,
   "gemini-3.8-flash-lite",
-  "gemini-3.0-flash",
   "gemini-2.5-flash-lite",
 ];
 
@@ -28,6 +27,7 @@ interface StructuredCallOptions {
   userPrompt: string;
   responseSchema: Schema;
   temperature?: number;
+  timeoutMs?: number;
 }
 
 function getErrorMessage(err: unknown): string {
@@ -51,12 +51,32 @@ function isTransientOverloadError(err: unknown): boolean {
     msg.includes("high demand") ||
     msg.includes("429") ||
     msg.includes("RESOURCE_EXHAUSTED") ||
-    msg.includes("overloaded")
+    msg.includes("overloaded") ||
+    msg.includes("TIMEOUT")
   );
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`TIMEOUT: Agent melebihi batas ${ms}ms`)),
+      ms
+    );
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 function buildModelCandidates(): string[] {
@@ -76,13 +96,14 @@ function buildModelCandidates(): string[] {
 
 /**
  * Helper terpusat untuk memanggil Gemini Flash dengan Structured Outputs (JSON Schema).
- * Dilengkapi auto-retry (exponential backoff) untuk error 503/429 dan fallback model otomatis.
+ * Dilengkapi per-call timeout, auto-retry cepat untuk 503/429, dan fallback model otomatis.
  */
 export async function runStructuredAgent<T>({
   systemInstruction,
   userPrompt,
   responseSchema,
   temperature = 0.4,
+  timeoutMs = 22_000,
 }: StructuredCallOptions): Promise<T> {
   const ai = getClient();
   const candidates = buildModelCandidates();
@@ -91,38 +112,37 @@ export async function runStructuredAgent<T>({
   let response = null;
 
   for (const model of candidates) {
-    // Coba hingga 2 kali per model jika terjadi lonjakan trafik sementara (503/429)
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        response = await ai.models.generateContent({
-          model,
-          contents: userPrompt,
-          config: {
-            systemInstruction,
-            responseMimeType: "application/json",
-            responseSchema,
-            temperature,
-          },
-        });
+        response = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: userPrompt,
+            config: {
+              systemInstruction,
+              responseMimeType: "application/json",
+              responseSchema,
+              temperature,
+            },
+          }),
+          timeoutMs
+        );
         break;
       } catch (err) {
         lastError = err;
 
-        // Jika model 404/tidak tersedia, langsung pindah ke kandidat model berikutnya
         if (isModelNotFoundError(err)) {
           break;
         }
 
-        // Jika 503/429 sementara, tunggu sebentar lalu coba ulang atau pindah model cadangan
         if (isTransientOverloadError(err)) {
           if (attempt === 0) {
-            await sleep(900);
+            await sleep(600);
             continue;
           }
           break;
         }
 
-        // Error lain (misal API key tidak valid) langsung lempar
         throw err;
       }
     }
@@ -133,7 +153,7 @@ export async function runStructuredAgent<T>({
   if (!response) {
     if (lastError && isTransientOverloadError(lastError)) {
       throw new Error(
-        "Server AI Gemini sedang sangat sibuk (503). Tunggu beberapa detik lalu coba klik Mulai lagi ya!"
+        "Server AI Gemini sedang sibuk atau lambat merespons. Tunggu beberapa detik lalu coba lagi ya!"
       );
     }
     throw lastError instanceof Error

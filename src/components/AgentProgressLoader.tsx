@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { BookMarked, BrainCircuit, FileQuestion, Palette, Sparkles } from "lucide-react";
+import React from "react";
+import { BookMarked, BrainCircuit, Check, FileQuestion, Palette, Sparkles } from "lucide-react";
 
 interface AgentProgressLoaderProps {
   mode: "generating" | "evaluating";
   sessionNumber: number;
   hasAdaptiveFeedback?: boolean;
+  activeStep?: number;
 }
 
 const GENERATING_STEPS = [
@@ -40,17 +41,8 @@ export default function AgentProgressLoader({
   mode,
   sessionNumber,
   hasAdaptiveFeedback,
+  activeStep = 0,
 }: AgentProgressLoaderProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  useEffect(() => {
-    if (mode !== "generating") return;
-    const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev < GENERATING_STEPS.length - 1 ? prev + 1 : prev));
-    }, 1800);
-    return () => clearInterval(timer);
-  }, [mode]);
-
   if (mode === "evaluating") {
     return (
       <div className="card-soft p-6 sm:p-8 text-center space-y-4 max-w-lg mx-auto animate-pop-in">
@@ -83,15 +75,15 @@ export default function AgentProgressLoader({
           Tim AI Guru Sedang Bekerja! 🤖✨
         </h2>
         <p className="text-sm text-slate-600">
-          Tunggu sebentar ya, materi dan soal khusus untukmu sedang dirakit.
+          Setiap agent bekerja bergantian secara real-time untuk merakit latihan khususmu.
         </p>
       </div>
 
       <div className="space-y-2.5">
         {GENERATING_STEPS.map((step, idx) => {
           const Icon = step.icon;
-          const isCurrent = idx === activeIndex;
-          const isDone = idx < activeIndex;
+          const isCurrent = idx === activeStep;
+          const isDone = idx < activeStep;
           return (
             <div
               key={step.agent}
@@ -99,7 +91,7 @@ export default function AgentProgressLoader({
                 isCurrent
                   ? "bg-white border-sky-300 shadow-sm scale-[1.01]"
                   : isDone
-                    ? "bg-mintsoft/50 border-emerald-200 opacity-90"
+                    ? "bg-mintsoft/50 border-emerald-200 opacity-95"
                     : "bg-slate-50 border-slate-100 opacity-55"
               }`}
             >
@@ -115,8 +107,14 @@ export default function AgentProgressLoader({
                 <div className="text-sm font-bold text-slate-800">{step.text}</div>
               </div>
               {isDone && (
-                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full shrink-0">
+                  <Check className="w-3.5 h-3.5" />
                   Siap
+                </span>
+              )}
+              {isCurrent && (
+                <span className="text-xs font-extrabold text-sky-700 bg-sky-100 px-2.5 py-0.5 rounded-full animate-pulse shrink-0">
+                  Proses...
                 </span>
               )}
             </div>

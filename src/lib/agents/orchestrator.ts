@@ -30,30 +30,19 @@ import type {
   VisualIllustration,
 } from "@/types/agents";
 
-interface OrchestrateQuizParams {
+// ============================================================================
+// AGENT 1 — SYLLABUS COLLECTOR
+// ============================================================================
+export async function runAgent1Syllabus(params: {
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
-  questionCount: number;
   sessionNumber: number;
   previousFeedback?: AdaptiveFeedbackBundle;
-}
-
-/**
- * Orkestrasi Pipeline Pembuatan Sesi Latihan:
- * Agent 1 (Syllabus) -> Agent 2 (Material) -> Agent 3 (Questions) -> Agent 5 (Conditional Parallel SVG)
- * Menerima previousFeedback dari Agent 4 untuk menutup Adaptive Feedback Loop.
- */
-export async function orchestrateQuizGeneration(
-  params: OrchestrateQuizParams
-): Promise<QuizSessionPayload> {
-  const startTime = Date.now();
-  const { grade, subject, topicHint, questionCount, sessionNumber, previousFeedback } = params;
+}): Promise<SyllabusOutput> {
+  const { grade, subject, topicHint, sessionNumber, previousFeedback } = params;
   const cognitiveProfile = getGradeCognitiveProfile(grade);
 
-  // =========================================================================
-  // STEP 1: AGENT 1 — SYLLABUS COLLECTOR
-  // =========================================================================
   const agent1Prompt = JSON.stringify(
     {
       grade,
@@ -73,16 +62,27 @@ export async function orchestrateQuizGeneration(
     2
   );
 
-  const syllabus = await runStructuredAgent<SyllabusOutput>({
+  return runStructuredAgent<SyllabusOutput>({
     systemInstruction: AGENT_1_SYLLABUS_PROMPT,
     userPrompt: `Petakan silabus Kurikulum Merdeka SD berdasarkan input berikut:\n${agent1Prompt}`,
     responseSchema: syllabusAgentSchema,
     temperature: 0.3,
+    timeoutMs: 22_000,
   });
+}
 
-  // =========================================================================
-  // STEP 2: AGENT 2 — MATERIAL RESEARCHER (MENERIMA FEEDBACK AGENT 4)
-  // =========================================================================
+// ============================================================================
+// AGENT 2 — MATERIAL RESEARCHER (MENERIMA FEEDBACK AGENT 4)
+// ============================================================================
+export async function runAgent2Material(params: {
+  grade: GradeLevel;
+  subject: SubjectName;
+  syllabus: SyllabusOutput;
+  previousFeedback?: AdaptiveFeedbackBundle;
+}): Promise<MaterialOutput> {
+  const { grade, subject, syllabus, previousFeedback } = params;
+  const cognitiveProfile = getGradeCognitiveProfile(grade);
+
   const agent2Prompt = JSON.stringify(
     {
       grade,
@@ -95,17 +95,39 @@ export async function orchestrateQuizGeneration(
     2
   );
 
-  const material = await runStructuredAgent<MaterialOutput>({
+  return runStructuredAgent<MaterialOutput>({
     systemInstruction: AGENT_2_MATERIAL_PROMPT,
     userPrompt: `Susun rangkuman materi ramah anak sesuai silabus Agent 1 dan feedback Agent 4 (jika ada):\n${agent2Prompt}`,
     responseSchema: materialAgentSchema,
     temperature: 0.45,
+    timeoutMs: 22_000,
   });
+}
 
-  // =========================================================================
-  // STEP 3: AGENT 3 — QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
-  // =========================================================================
+// ============================================================================
+// AGENT 3 — QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
+// ============================================================================
+export async function runAgent3Questions(params: {
+  grade: GradeLevel;
+  subject: SubjectName;
+  questionCount: number;
+  sessionNumber: number;
+  syllabus: SyllabusOutput;
+  material: MaterialOutput;
+  previousFeedback?: AdaptiveFeedbackBundle;
+}): Promise<QuestionBankOutput> {
+  const {
+    grade,
+    subject,
+    questionCount,
+    sessionNumber,
+    syllabus,
+    material,
+    previousFeedback,
+  } = params;
+  const cognitiveProfile = getGradeCognitiveProfile(grade);
   const clampedCount = Math.min(Math.max(questionCount, 4), 8);
+
   const agent3Prompt = JSON.stringify(
     {
       grade,
@@ -121,60 +143,127 @@ export async function orchestrateQuizGeneration(
     2
   );
 
-  const questionBank = await runStructuredAgent<QuestionBankOutput>({
+  return runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,
     userPrompt: `Buat tepat ${clampedCount} soal interaktif yang bervariasi (minimal 4 format berbeda) sesuai profil kelas dan feedback Agent 4:\n${agent3Prompt}`,
     responseSchema: questionGeneratorSchema,
     temperature: 0.55,
+    timeoutMs: 28_000,
+  });
+}
+
+// ============================================================================
+// AGENT 5 — SIMPLE VISUAL ILLUSTRATOR (CONDITIONAL PARALLEL TRIGGER)
+// Dipicu HANYA untuk soal dengan needsVisual === true & visualPrompt ada.
+// Maksimal 2 ilustrasi per sesi agar ringan & super cepat di HP/Vercel.
+// ============================================================================
+export async function runAgent5Visuals(params: {
+  grade: GradeLevel;
+  subject: SubjectName;
+  questions: GeneratedQuestion[];
+}): Promise<VisualIllustration[]> {
+  const { grade, subject, questions } = params;
+
+  const targets = questions
+    .filter((q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim()))
+    .slice(0, 2);
+
+  if (targets.length === 0) return [];
+
+  const visualResults = await Promise.allSettled(
+    targets.map(async (q) => {
+      const result = await runStructuredAgent<VisualIllustration>({
+        systemInstruction: AGENT_5_ILLUSTRATOR_PROMPT,
+        userPrompt: JSON.stringify(
+          {
+            questionId: q.id,
+            grade,
+            subject,
+            visualPrompt: q.visualPrompt,
+            questionContext: q.prompt,
+          },
+          null,
+          2
+        ),
+        responseSchema: visualIllustratorSchema,
+        temperature: 0.35,
+        timeoutMs: 16_000,
+      });
+
+      const safeSvg = sanitizeInlineSvg(result.svgCode);
+      if (!safeSvg) return null;
+
+      return {
+        ...result,
+        questionId: q.id,
+        svgCode: safeSvg,
+      } satisfies VisualIllustration;
+    })
+  );
+
+  const visuals: VisualIllustration[] = [];
+  for (const settled of visualResults) {
+    if (settled.status === "fulfilled" && settled.value) {
+      visuals.push(settled.value);
+    }
+  }
+  return visuals;
+}
+
+// ============================================================================
+// FULL PIPELINE HELPER (UNTUK ENDPOINT TUNGGAL /api/quiz/generate)
+// ============================================================================
+interface OrchestrateQuizParams {
+  grade: GradeLevel;
+  subject: SubjectName;
+  topicHint?: string;
+  questionCount: number;
+  sessionNumber: number;
+  previousFeedback?: AdaptiveFeedbackBundle;
+}
+
+export async function orchestrateQuizGeneration(
+  params: OrchestrateQuizParams
+): Promise<QuizSessionPayload> {
+  const startTime = Date.now();
+  const { grade, subject, topicHint, questionCount, sessionNumber, previousFeedback } =
+    params;
+
+  const syllabus = await runAgent1Syllabus({
+    grade,
+    subject,
+    topicHint,
+    sessionNumber,
+    previousFeedback,
   });
 
-  // =========================================================================
-  // STEP 4: AGENT 5 — SIMPLE VISUAL ILLUSTRATOR (CONDITIONAL TRIGGER)
-  // Dipicu HANYA untuk soal dengan needsVisual === true & visualPrompt ada
-  // =========================================================================
+  const material = await runAgent2Material({
+    grade,
+    subject,
+    syllabus,
+    previousFeedback,
+  });
+
+  const questionBank = await runAgent3Questions({
+    grade,
+    subject,
+    questionCount,
+    sessionNumber,
+    syllabus,
+    material,
+    previousFeedback,
+  });
+
   const questionsNeedingVisual = questionBank.questions.filter(
     (q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim())
   );
 
-  const visualMap = new Map<string, VisualIllustration>();
-
-  if (questionsNeedingVisual.length > 0) {
-    const visualResults = await Promise.allSettled(
-      questionsNeedingVisual.map(async (q) => {
-        const result = await runStructuredAgent<VisualIllustration>({
-          systemInstruction: AGENT_5_ILLUSTRATOR_PROMPT,
-          userPrompt: JSON.stringify(
-            {
-              questionId: q.id,
-              grade,
-              subject,
-              visualPrompt: q.visualPrompt,
-              questionContext: q.prompt,
-            },
-            null,
-            2
-          ),
-          responseSchema: visualIllustratorSchema,
-          temperature: 0.35,
-        });
-
-        const safeSvg = sanitizeInlineSvg(result.svgCode);
-        if (!safeSvg) return null;
-
-        return {
-          ...result,
-          questionId: q.id,
-          svgCode: safeSvg,
-        } satisfies VisualIllustration;
-      })
-    );
-
-    for (const settled of visualResults) {
-      if (settled.status === "fulfilled" && settled.value) {
-        visualMap.set(settled.value.questionId, settled.value);
-      }
-    }
-  }
+  const visuals = await runAgent5Visuals({
+    grade,
+    subject,
+    questions: questionBank.questions,
+  });
+  const visualMap = new Map(visuals.map((v) => [v.questionId, v]));
 
   const enrichedQuestions: QuizQuestionWithVisual[] = questionBank.questions.map((q) => {
     const illustration = visualMap.get(q.id);
@@ -195,14 +284,14 @@ export async function orchestrateQuizGeneration(
     questions: enrichedQuestions,
     telemetry: {
       visualsRequested: questionsNeedingVisual.length,
-      visualsGenerated: visualMap.size,
+      visualsGenerated: visuals.length,
       generationTimeMs: Date.now() - startTime,
     },
   };
 }
 
 // ============================================================================
-// STEP 5: AGENT 4 — EVALUATOR & LEARNING ANALYST (MENGHASILKAN FEEDBACK LOOP)
+// AGENT 4 — EVALUATOR & LEARNING ANALYST (MENGHASILKAN FEEDBACK LOOP)
 // ============================================================================
 interface OrchestrateEvaluationParams {
   grade: GradeLevel;
@@ -256,9 +345,9 @@ export async function orchestrateEvaluation(
     userPrompt: `Analisis hasil latihan siswa dan hasilkan rapor lengkap serta structured feedback untuk Agent 2 & Agent 3:\n${agent4Prompt}`,
     responseSchema: evaluatorAgentSchema,
     temperature: 0.35,
+    timeoutMs: 28_000,
   });
 
-  // Guardrail deterministik: pastikan skor & bintang konsisten dengan hasil koreksi objektif
   const starRating: 1 | 2 | 3 = score >= 85 ? 3 : score >= 60 ? 2 : 1;
 
   return {
