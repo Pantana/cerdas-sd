@@ -1,0 +1,539 @@
+import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
+import type {
+  AdaptiveFeedbackBundle,
+  CurriculumPhase,
+  DeterministicGradeItem,
+  EvaluationReportOutput,
+  GradeLevel,
+  QuizSessionPayload,
+  SubjectName,
+} from "@/types/agents";
+
+function getPhase(grade: GradeLevel): CurriculumPhase {
+  if (grade <= 2) return "Fase A (Kelas 1-2)";
+  if (grade <= 4) return "Fase B (Kelas 3-4)";
+  return "Fase C (Kelas 5-6)";
+}
+
+const FRACTION_SVG = sanitizeInlineSvg(`
+<svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
+  <rect x="8" y="8" width="224" height="144" rx="16" fill="#EBF7FF" />
+  <circle cx="120" cy="80" r="54" fill="#FFFFFF" stroke="#334155" stroke-width="2.5" />
+  <path d="M120 80 L120 26 A54 54 0 0 1 174 80 Z" fill="#38BDF8" stroke="#334155" stroke-width="2.5" />
+  <line x1="120" y1="26" x2="120" y2="134" stroke="#334155" stroke-width="2.5" />
+  <line x1="66" y1="80" x2="174" y2="80" stroke="#334155" stroke-width="2.5" />
+  <circle cx="120" cy="80" r="4" fill="#334155" />
+</svg>
+`)!;
+
+const RECTANGLE_SVG = sanitizeInlineSvg(`
+<svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
+  <rect x="8" y="8" width="224" height="144" rx="16" fill="#E9FBF3" />
+  <rect x="52" y="42" width="136" height="76" rx="6" fill="#34D399" stroke="#334155" stroke-width="2.5" />
+  <text x="120" y="33" text-anchor="middle" font-size="14" font-weight="bold" fill="#0F172A">Panjang = 8 cm</text>
+  <text x="206" y="84" text-anchor="middle" font-size="13" font-weight="bold" fill="#0F172A">4 cm</text>
+</svg>
+`)!;
+
+const APPLES_SVG = sanitizeInlineSvg(`
+<svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
+  <rect x="8" y="8" width="224" height="144" rx="16" fill="#FFF7D6" />
+  <g transform="translate(36, 48)">
+    <circle cx="20" cy="34" r="18" fill="#FB7185" stroke="#334155" stroke-width="2" />
+    <path d="M20 16 Q24 8 30 12" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" />
+    <circle cx="68" cy="34" r="18" fill="#FB7185" stroke="#334155" stroke-width="2" />
+    <path d="M68 16 Q72 8 78 12" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" />
+    <circle cx="116" cy="34" r="18" fill="#FB7185" stroke="#334155" stroke-width="2" />
+    <path d="M116 16 Q120 8 126 12" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" />
+    <circle cx="164" cy="34" r="18" fill="#FB7185" stroke="#334155" stroke-width="2" />
+    <path d="M164 16 Q168 8 174 12" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" />
+  </g>
+  <text x="120" y="132" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">Keranjang Apel Ibu</text>
+</svg>
+`)!;
+
+/**
+ * Mode Demo Interaktif (dipakai otomatis jika GEMINI_API_KEY belum dipasang atau user memilih "Mode Demo").
+ * Mendemonstrasikan 5 format soal, ilustrasi inline SVG kondisional (Agent 5), dan respons terhadap Feedback Loop Agent 4.
+ */
+export function buildDemoQuizSession(
+  grade: GradeLevel,
+  subject: SubjectName,
+  sessionNumber: number,
+  previousFeedback?: AdaptiveFeedbackBundle
+): QuizSessionPayload {
+  const mode = previousFeedback?.feedbackForAgent2.mode ?? "normal";
+  const isLowerGrade = grade <= 2;
+
+  const adaptiveLabel =
+    mode === "remedial"
+      ? "Mode Remedial Adaptif: Materi diulang lebih sederhana dengan analogi konkret & petunjuk bertahap."
+      : mode === "enrichment"
+        ? "Mode Pengayaan Adaptif: Tantangan soal cerita & penalaran dinaikkan sesuai capaian mahir!"
+        : mode === "reinforce"
+          ? "Mode Penguatan Adaptif: Latihan terarah pada subtopik yang masih perlu diperkuat."
+          : "Sesi Awal: Pemetaan pemahaman dasar dengan 5 variasi format soal interaktif.";
+
+  if (isLowerGrade) {
+    return {
+      sessionId: `demo-${Date.now()}`,
+      sessionNumber,
+      grade,
+      subject,
+      isDemoMode: true,
+      syllabus: {
+        grade,
+        phase: getPhase(grade),
+        subject,
+        mainTopic: `${subject} Dasar Seru (Kelas ${grade})`,
+        capaianPembelajaran:
+          "Siswa mampu membilang, menjumlahkan benda konkret, serta mengenal bentuk di sekitar rumah.",
+        learningObjectives: [
+          {
+            code: `SD${grade}-01`,
+            description: "Menghitung jumlah benda konkret hingga 20 dengan tepat",
+            subtopic: "Membilang Benda",
+            cognitiveLevel: "C1 Mengingat",
+          },
+          {
+            code: `SD${grade}-02`,
+            description: "Menyelesaikan penjumlahan sederhana dari cerita sehari-hari",
+            subtopic: "Penjumlahan Dasar",
+            cognitiveLevel: "C2 Memahami",
+          },
+          {
+            code: `SD${grade}-03`,
+            description: "Mencocokkan bentuk dan bilangan dengan tepat",
+            subtopic: "Pengenalan Konsep",
+            cognitiveLevel: "C2 Memahami",
+          },
+        ],
+        ageLanguageGuidelines: "Kalimat pendek, ceria, konkret, dan ramah anak kelas 1-2.",
+      },
+      material: {
+        title:
+          mode === "remedial"
+            ? "Yuk Ulangi Lagi Pelan-Pelan!"
+            : `Belajar Seru ${subject} Kelas ${grade}`,
+        pedagogicalMode: mode,
+        introMessage:
+          "Halo teman pintar! Sebelum mengerjakan soal, yuk baca ringkasan singkat ini dulu ya.",
+        keyPoints: [
+          {
+            title: "Menghitung Satu per Satu",
+            explanation: "Tunjuk setiap benda sambil berhitung pelan agar tidak terlewat.",
+            example: "Ada 4 apel merah di piring. Kita hitung: satu, dua, tiga, empat!",
+          },
+          {
+            title: "Menambah Benda",
+            explanation: "Jika diberi lagi, jumlah benda menjadi lebih banyak.",
+            example: "Punya 3 pensil lalu ditambah 2 pensil = 5 pensil.",
+          },
+        ],
+        funFact: "Jari tangan kita ada 10, alat hitung alami paling keren!",
+        remedialSpotlight:
+          mode !== "normal"
+            ? `Fokus sesi #${sessionNumber}: ${previousFeedback?.feedbackForAgent2.preferredApproach || "Gunakan gambar dan hitung perlahan."}`
+            : undefined,
+      },
+      adaptiveStrategyUsed: adaptiveLabel,
+      questions: [
+        {
+          id: "Q1",
+          format: "multiple_choice",
+          competencyCode: `SD${grade}-01`,
+          competencyName: "Membilang Benda",
+          difficulty: "mudah",
+          prompt: "Lihat gambar di atas! Ada berapa buah apel di keranjang Ibu?",
+          options: ["3 apel", "4 apel", "5 apel"],
+          correctAnswer: "4 apel",
+          hint: "Coba hitung apel merah dari kiri ke kanan satu per satu.",
+          explanation: "Di gambar ada 4 buah apel merah yang berjejer rapi.",
+          needsVisual: true,
+          visualPrompt: "4 apel merah ramah anak",
+          illustration: {
+            questionId: "Q1",
+            svgCode: APPLES_SVG,
+            altText: "Gambar empat apel merah",
+            caption: "Ayo hitung jumlah apel merah pada gambar!",
+          },
+        },
+        {
+          id: "Q2",
+          format: "true_false",
+          competencyCode: `SD${grade}-02`,
+          competencyName: "Penjumlahan Dasar",
+          difficulty: "mudah",
+          prompt: "5 ditambah 3 hasilnya adalah 8. Apakah pernyataan ini benar?",
+          options: ["Benar", "Salah"],
+          correctAnswer: "Benar",
+          hint: "Angkat 5 jari lalu tambah 3 jari lagi.",
+          explanation: "Benar! 5 + 3 = 8.",
+          needsVisual: false,
+        },
+        {
+          id: "Q3",
+          format: "short_answer",
+          competencyCode: `SD${grade}-02`,
+          competencyName: "Penjumlahan Dasar",
+          difficulty: mode === "enrichment" ? "sedang" : "mudah",
+          prompt: "Edo punya 6 kelereng. Kakak memberi 3 kelereng lagi. Berapa jumlah kelereng Edo sekarang? (Tulis angkanya)",
+          correctAnswer: "9",
+          acceptedAnswers: ["9", "sembilan", "9 kelereng"],
+          hint: "Hitung maju 3 langkah setelah angka 6: tujuh, delapan, ...",
+          explanation: "6 + 3 = 9 kelereng.",
+          needsVisual: false,
+        },
+        {
+          id: "Q4",
+          format: "matching",
+          competencyCode: `SD${grade}-03`,
+          competencyName: "Pengenalan Konsep",
+          difficulty: "mudah",
+          prompt: "Jodohkan penjumlahan di kiri dengan hasil yang benar di kanan!",
+          correctAnswer: "MATCHED",
+          matchingPairs: [
+            { id: "p1", left: "2 + 2", right: "4" },
+            { id: "p2", left: "3 + 4", right: "7" },
+            { id: "p3", left: "5 + 5", right: "10" },
+          ],
+          hint: "Kerjakan yang paling mudah dulu seperti 2 + 2.",
+          explanation: "2 + 2 = 4, 3 + 4 = 7, dan 5 + 5 = 10.",
+          needsVisual: false,
+        },
+        {
+          id: "Q5",
+          format: "story_problem",
+          competencyCode: `SD${grade}-02`,
+          competencyName: "Penjumlahan Dasar",
+          difficulty: "sedang",
+          storyContext:
+            "Siti sedang merapikan rak buku. Di rak atas ada 4 buku cerita, dan di rak bawah ada 5 buku gambar.",
+          prompt: "Berapa jumlah semua buku Siti?",
+          options: ["8 buku", "9 buku", "10 buku"],
+          correctAnswer: "9 buku",
+          hint: "Gabungkan 4 buku di rak atas dengan 5 buku di rak bawah.",
+          explanation: "4 + 5 = 9 buku semuanya.",
+          needsVisual: false,
+        },
+      ],
+      telemetry: {
+        visualsRequested: 1,
+        visualsGenerated: 1,
+        generationTimeMs: 180,
+      },
+    };
+  }
+
+  // Kelas 3-6 Demo (5 format soal lengkap + 2 inline SVG kondisional)
+  return {
+    sessionId: `demo-${Date.now()}`,
+    sessionNumber,
+    grade,
+    subject,
+    isDemoMode: true,
+    syllabus: {
+      grade,
+      phase: getPhase(grade),
+      subject,
+      mainTopic:
+        subject === "Matematika"
+          ? `Pecahan & Bangun Datar (Kelas ${grade})`
+          : `Pemahaman Konsep & Penalaran ${subject} (Kelas ${grade})`,
+      capaianPembelajaran:
+        "Peserta didik mampu memodelkan pecahan sederhana, menghitung keliling bangun datar, dan memecahkan masalah kontekstual.",
+      learningObjectives: [
+        {
+          code: `TP-${grade}.1`,
+          description: "Mengidentifikasi nilai pecahan dari representasi gambar bagian keseluruhan",
+          subtopic: "Konsep Pecahan",
+          cognitiveLevel: "C2 Memahami",
+        },
+        {
+          code: `TP-${grade}.2`,
+          description: "Menghitung keliling persegi panjang dari ukuran sisi yang diketahui",
+          subtopic: "Keliling Bangun Datar",
+          cognitiveLevel: "C3 Menerapkan",
+        },
+        {
+          code: `TP-${grade}.3`,
+          description: "Menyelesaikan soal cerita kontekstual dua langkah secara logis",
+          subtopic: "Pemecahan Masalah",
+          cognitiveLevel: "C4 Menganalisis",
+        },
+      ],
+      ageLanguageGuidelines:
+        "Bahasa komunikatif terstruktur dengan ilustrasi konkret dan contoh kehidupan sehari-hari.",
+    },
+    material: {
+      title:
+        mode === "remedial"
+          ? "Penguatan Konsep Inti dengan Cara Lebih Mudah"
+          : mode === "enrichment"
+            ? `Misi Tantangan ${subject} Kelas ${grade}`
+            : `Ringkasan Cerdas: Pecahan & Bangun Datar (Kelas ${grade})`,
+      pedagogicalMode: mode,
+      introMessage:
+        mode === "remedial"
+          ? "Tidak apa-apa kalau tadi masih ada yang keliru! Yuk kita bedah lagi trik paling mudahnya."
+          : `Siap berpetualang di sesi #${sessionNumber}? Baca 3 kunci rahasia berikut sebelum mulai!`,
+      keyPoints: [
+        {
+          title: "1. Membaca Nilai Pecahan",
+          explanation:
+            "Pecahan ditulis pembilang/penyebut. Pembilang adalah bagian yang diarsir, sedangkan penyebut adalah seluruh potongan sama besar.",
+          example: "Kue dipotong 4 bagian sama besar lalu dimakan 1 bagian = 1/4.",
+        },
+        {
+          title: "2. Keliling Persegi Panjang",
+          explanation:
+            "Keliling adalah jumlah seluruh panjang sisi di sekeliling bangun. Rumus cepatnya: 2 × (panjang + lebar).",
+          example: "Jika panjang 6 cm dan lebar 3 cm, kelilingnya = 2 × (6 + 3) = 18 cm.",
+        },
+        {
+          title: "3. Trik Soal Cerita",
+          explanation:
+            "Tandai angka penting terlebih dahulu, lalu tentukan operasi hitung yang tepat sesuai pertanyaan akhir.",
+          example: "Kata 'dibagikan sama rata' berarti pembagian, 'digabung' berarti penjumlahan.",
+        },
+      ],
+      funFact:
+        "Tahukah kamu? Konsep pecahan sudah dipakai sejak 4.000 tahun lalu oleh bangsa Mesir Kuno untuk membagi roti dan hasil panen!",
+      remedialSpotlight:
+        mode !== "normal"
+          ? `Rekomendasi Agent 4 -> Agent 2 (${mode.toUpperCase()}): ${previousFeedback?.feedbackForAgent2.preferredApproach}`
+          : undefined,
+    },
+    adaptiveStrategyUsed: adaptiveLabel,
+    questions: [
+      {
+        id: "Q1",
+        format: "multiple_choice",
+        competencyCode: `TP-${grade}.1`,
+        competencyName: "Konsep Pecahan",
+        difficulty: mode === "enrichment" ? "sedang" : "mudah",
+        prompt:
+          "Perhatikan lingkaran yang dibagi sama besar di atas. Berapakah nilai pecahan dari bagian yang berwarna biru?",
+        options: ["1/2", "1/3", "1/4", "3/4"],
+        correctAnswer: "1/4",
+        hint: "Hitung berapa bagian yang diwarnai biru (atas), lalu bagi dengan total seluruh potongan (bawah).",
+        explanation:
+          "Lingkaran dibagi menjadi 4 bagian sama besar dan 1 bagian berwarna biru, sehingga nilainya adalah 1/4.",
+        needsVisual: true,
+        visualPrompt: "Lingkaran dibagi 4 bagian sama besar, 1 bagian diwarnai biru",
+        illustration: {
+          questionId: "Q1",
+          svgCode: FRACTION_SVG,
+          altText: "Lingkaran terbagi empat dengan satu bagian berwarna biru",
+          caption: "Amati bagian yang diwarnai biru dibandingkan seluruh bagian lingkaran.",
+        },
+      },
+      {
+        id: "Q2",
+        format: "short_answer",
+        competencyCode: `TP-${grade}.2`,
+        competencyName: "Keliling Bangun Datar",
+        difficulty: "sedang",
+        prompt:
+          "Perhatikan gambar persegi panjang di atas (panjang 8 cm, lebar 4 cm). Berapa cm keliling bangun datar tersebut? (Tulis angkanya saja)",
+        correctAnswer: "24",
+        acceptedAnswers: ["24", "24 cm", "24cm"],
+        hint: "Jumlahkan keempat sisinya: 8 + 4 + 8 + 4, atau pakai 2 × (8 + 4).",
+        explanation: "Keliling = 2 × (panjang + lebar) = 2 × (8 + 4) = 2 × 12 = 24 cm.",
+        needsVisual: true,
+        visualPrompt: "Persegi panjang ukuran 8 cm x 4 cm",
+        illustration: {
+          questionId: "Q2",
+          svgCode: RECTANGLE_SVG,
+          altText: "Persegi panjang berukuran panjang 8 cm dan lebar 4 cm",
+          caption: "Hitung jumlah panjang seluruh sisi di tepi persegi panjang.",
+        },
+      },
+      {
+        id: "Q3",
+        format: "true_false",
+        competencyCode: `TP-${grade}.1`,
+        competencyName: "Konsep Pecahan",
+        difficulty: "mudah",
+        prompt: "Pecahan 2/4 memiliki nilai yang sama (senilai) dengan pecahan 1/2.",
+        options: ["Benar", "Salah"],
+        correctAnswer: "Benar",
+        hint: "Coba bagi pembilang dan penyebut pada 2/4 dengan angka 2.",
+        explanation:
+          "Benar! Jika pembilang dan penyebut pada 2/4 sama-sama dibagi 2, hasilnya adalah 1/2.",
+        needsVisual: false,
+      },
+      {
+        id: "Q4",
+        format: "matching",
+        competencyCode: `TP-${grade}.1`,
+        competencyName: "Konsep Pecahan",
+        difficulty: "sedang",
+        prompt: "Jodohkan pecahan atau operasi di sebelah kiri dengan pasangan yang tepat di kanan!",
+        correctAnswer: "MATCHED",
+        matchingPairs: [
+          { id: "m1", left: "1/2 dari 10", right: "5" },
+          { id: "m2", left: "1/4 dari 12", right: "3" },
+          { id: "m3", left: "Keliling persegi sisi 5 cm", right: "20 cm" },
+          { id: "m4", left: "3/6 disederhanakan", right: "1/2" },
+        ],
+        hint: "Untuk mencari pecahan dari bilangan, bagi bilangan itu dengan penyebutnya.",
+        explanation:
+          "1/2 dari 10 = 5, 1/4 dari 12 = 3, keliling persegi = 4 × 5 = 20 cm, dan 3/6 = 1/2.",
+        needsVisual: false,
+      },
+      {
+        id: "Q5",
+        format: "story_problem",
+        competencyCode: `TP-${grade}.3`,
+        competencyName: "Pemecahan Masalah",
+        difficulty: mode === "enrichment" ? "menantang" : "sedang",
+        storyContext:
+          "Dayu membeli 1 loyang martabak yang dipotong menjadi 8 potong sama besar. Dayu memakan 2 potong, dan adiknya memakan 3 potong.",
+        prompt: "Berapa bagian martabak yang MASIH TERSISA?",
+        options: ["2/8 bagian", "3/8 bagian", "5/8 bagian", "6/8 bagian"],
+        correctAnswer: "3/8 bagian",
+        hint: "Jumlahkan dulu yang sudah dimakan (2 + 3), lalu kurangi dari 8 potong total.",
+        explanation:
+          "Yang dimakan = 2 + 3 = 5 potong. Sisa = 8 - 5 = 3 potong dari 8, yaitu 3/8 bagian.",
+        needsVisual: false,
+      },
+    ],
+    telemetry: {
+      visualsRequested: 2,
+      visualsGenerated: 2,
+      generationTimeMs: 210,
+    },
+  };
+}
+
+export function buildDemoEvaluationReport(
+  grade: GradeLevel,
+  subject: SubjectName,
+  items: DeterministicGradeItem[],
+  score: number,
+  correctCount: number
+): EvaluationReportOutput {
+  const starRating: 1 | 2 | 3 = score >= 85 ? 3 : score >= 60 ? 2 : 1;
+  const mode = score < 60 ? "remedial" : score < 85 ? "reinforce" : "enrichment";
+  const nextDifficulty = score < 60 ? "mudah" : score < 85 ? "sedang" : "menantang";
+
+  // Agregasi akurasi per kompetensi
+  const compMap = new Map<
+    string,
+    { code: string; name: string; total: number; correct: number }
+  >();
+  for (const item of items) {
+    const existing = compMap.get(item.competencyCode) ?? {
+      code: item.competencyCode,
+      name: item.competencyName,
+      total: 0,
+      correct: 0,
+    };
+    existing.total += 1;
+    if (item.isCorrect) existing.correct += 1;
+    compMap.set(item.competencyCode, existing);
+  }
+
+  const competencyAnalysis = Array.from(compMap.values()).map((c) => {
+    const acc = Math.round((c.correct / c.total) * 100);
+    const masteryLevel =
+      acc >= 80 ? "mahir" : acc >= 50 ? "mulai_berkembang" : "belum_menguasai";
+    return {
+      competencyCode: c.code,
+      competencyName: c.name,
+      masteryLevel: masteryLevel as "belum_menguasai" | "mulai_berkembang" | "mahir",
+      accuracyPercent: acc,
+      insight:
+        masteryLevel === "mahir"
+          ? `Keren! Kamu sudah sangat paham pada bagian ${c.name}.`
+          : `Yuk kita perkuat lagi konsep ${c.name} dengan contoh langkah demi langkah.`,
+    };
+  });
+
+  const weakComps = competencyAnalysis
+    .filter((c) => c.masteryLevel !== "mahir")
+    .map((c) => c.competencyName);
+  const strongComps = competencyAnalysis
+    .filter((c) => c.masteryLevel === "mahir")
+    .map((c) => c.competencyName);
+
+  return {
+    score,
+    correctCount,
+    totalQuestions: items.length,
+    starRating,
+    badgeTitle:
+      starRating === 3
+        ? `Juara Bintang ${subject}!`
+        : starRating === 2
+          ? "Penjelajah Pintar!"
+          : "Pejuang Semangat!",
+    kidFriendlySummary:
+      starRating === 3
+        ? `Wah luar biasa! Kamu berhasil menjawab ${correctCount} dari ${items.length} soal dengan tepat. Siap naik ke tantangan berikutnya?`
+        : starRating === 2
+          ? `Usaha yang hebat! Kamu sudah menjawab ${correctCount} dari ${items.length} soal dengan benar. Sedikit latihan lagi pasti makin jago!`
+          : `Terima kasih sudah berani mencoba! Belajar itu bertahap, yuk kita ulangi bagian yang masih sulit bersama-sama dengan cara lebih mudah.`,
+    parentTeacherNote: `Ananda kelas ${grade} menunjukkan capaian ${score}% pada sesi ${subject}. ${
+      weakComps.length > 0
+        ? `Disarankan mendampingi latihan singkat 10 menit pada topik: ${weakComps.join(", ")} menggunakan benda konkret di rumah.`
+        : "Pemahaman konsep dasar sudah sangat baik; ananda siap diberikan latihan pengayaan berupa soal cerita dua langkah."
+    }`,
+    strengths:
+      strongComps.length > 0
+        ? strongComps.map((s) => `Sudah memahami kompetensi ${s} dengan baik`)
+        : ["Berani menyelesaikan seluruh latihan sampai selesai"],
+    areasToImprove:
+      weakComps.length > 0
+        ? weakComps.map((w) => `Perlu penguatan bertahap pada topik ${w}`)
+        : ["Tingkatkan ketelitian pada soal cerita analitis tingkat lanjut"],
+    competencyAnalysis,
+    questionReviews: items.map((item) => ({
+      questionId: item.questionId,
+      isCorrect: item.isCorrect,
+      studentAnswerDisplay: item.studentAnswerDisplay,
+      correctAnswerDisplay: item.correctAnswerDisplay,
+      friendlyFeedback: item.isCorrect
+        ? "Tepat sekali! Jawabanmu sudah benar."
+        : `Hampir tepat! Jawaban yang benar adalah ${item.correctAnswerDisplay}. ${item.explanation}`,
+      studyTip: item.isCorrect
+        ? "Pertahankan ketelitianmu saat membaca soal ya!"
+        : `Ingat kata kuncinya: ${item.explanation}`,
+    })),
+    feedbackForAgent2: {
+      mode,
+      topicsToReexplain:
+        weakComps.length > 0 ? weakComps : [`Pengayaan ${subject} Kelas ${grade}`],
+      misconceptionsDetected:
+        weakComps.length > 0
+          ? [`Masih perlu ketelitian menerapkan langkah pada ${weakComps[0]}`]
+          : ["Tidak ada miskonsepsi utama; siap naik level pengayaan"],
+      preferredApproach:
+        mode === "remedial"
+          ? "Gunakan analogi benda sehari-hari yang lebih sederhana dengan langkah hitung 1-per-1"
+          : mode === "reinforce"
+            ? "Berikan contoh bervariasi baru pada subtopik yang masih keliru"
+            : "Perluas konsep ke studi kasus kehidupan nyata dan trik berpikir cepat",
+      focusSubtopics: weakComps.length > 0 ? weakComps : strongComps,
+    },
+    feedbackForAgent3: {
+      nextDifficulty,
+      targetCompetencies:
+        weakComps.length > 0 ? weakComps : [`Pengayaan ${subject} Kelas ${grade}`],
+      prioritizedFormats:
+        mode === "remedial"
+          ? ["multiple_choice", "true_false", "matching", "story_problem"]
+          : ["story_problem", "short_answer", "matching", "multiple_choice"],
+      scaffoldingLevel: mode === "remedial" ? "tinggi" : mode === "reinforce" ? "sedang" : "rendah",
+      avoidRepetitionNote:
+        "Ganti semua angka, konteks cerita, dan pasangan menjodohkan agar anak mendapat pengalaman segar.",
+      recommendedActionLabel:
+        mode === "remedial"
+          ? "Latihan Penguatan Mudah & Seru"
+          : mode === "reinforce"
+            ? "Latihan Pemantapan Topik Lemah"
+            : "Tantangan Pengayaan Level Berikutnya",
+    },
+  };
+}

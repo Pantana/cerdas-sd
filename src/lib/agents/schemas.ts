@@ -1,0 +1,396 @@
+import { Type, type Schema } from "@google/genai";
+
+/**
+ * Structured Output JSON Schemas untuk ke-5 AI Agent pada Gemini 2.5 Flash.
+ */
+
+// ---------------------------------------------------------------------------
+// AGENT 1: SYLLABUS COLLECTOR SCHEMA
+// ---------------------------------------------------------------------------
+export const syllabusAgentSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    grade: { type: Type.INTEGER, description: "Tingkat kelas SD (1 sampai 6)" },
+    phase: {
+      type: Type.STRING,
+      enum: ["Fase A (Kelas 1-2)", "Fase B (Kelas 3-4)", "Fase C (Kelas 5-6)"],
+    },
+    subject: {
+      type: Type.STRING,
+      enum: [
+        "Matematika",
+        "Bahasa Indonesia",
+        "IPAS",
+        "Pendidikan Pancasila",
+        "Bahasa Inggris",
+      ],
+    },
+    mainTopic: { type: Type.STRING, description: "Judul topik utama yang dipelajari" },
+    capaianPembelajaran: {
+      type: Type.STRING,
+      description: "Ringkasan Capaian Pembelajaran (CP) Kurikulum Merdeka yang sesuai kelas",
+    },
+    learningObjectives: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          code: { type: Type.STRING, description: "Kode singkat kompetensi, misal MTK-4.1" },
+          description: { type: Type.STRING, description: "Tujuan pembelajaran spesifik" },
+          subtopic: { type: Type.STRING, description: "Nama subtopik ringkas" },
+          cognitiveLevel: {
+            type: Type.STRING,
+            description: "Level kognitif Bloom sesuai usia, misal C2 Memahami atau C3 Menerapkan",
+          },
+        },
+        required: ["code", "description", "subtopic", "cognitiveLevel"],
+      },
+    },
+    ageLanguageGuidelines: {
+      type: Type.STRING,
+      description: "Panduan gaya bahasa dan panjang kalimat sesuai usia anak kelas tersebut",
+    },
+  },
+  required: [
+    "grade",
+    "phase",
+    "subject",
+    "mainTopic",
+    "capaianPembelajaran",
+    "learningObjectives",
+    "ageLanguageGuidelines",
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// AGENT 2: MATERIAL RESEARCHER SCHEMA
+// ---------------------------------------------------------------------------
+export const materialAgentSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    title: { type: Type.STRING, description: "Judul materi menarik dan ramah anak" },
+    pedagogicalMode: {
+      type: Type.STRING,
+      enum: ["normal", "remedial", "reinforce", "enrichment"],
+    },
+    introMessage: {
+      type: Type.STRING,
+      description: "Sapaan hangat singkat pengantar belajar sesuai usia siswa SD",
+    },
+    keyPoints: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          explanation: {
+            type: Type.STRING,
+            description: "Penjelasan ringkas dan sangat mudah dipahami anak sesuai kelasnya",
+          },
+          example: {
+            type: Type.STRING,
+            description: "Contoh konkret dari kehidupan sehari-hari anak Indonesia",
+          },
+        },
+        required: ["title", "explanation", "example"],
+      },
+    },
+    funFact: {
+      type: Type.STRING,
+      description: "Satu fakta seru atau tips ingat cepat untuk anak",
+    },
+    remedialSpotlight: {
+      type: Type.STRING,
+      description:
+        "Catatan khusus pelurusan miskonsepsi jika mode remedial/reinforce, atau tantangan baru jika enrichment",
+    },
+  },
+  required: ["title", "pedagogicalMode", "introMessage", "keyPoints", "funFact"],
+};
+
+// ---------------------------------------------------------------------------
+// AGENT 3: QUESTION GENERATOR SCHEMA
+// ---------------------------------------------------------------------------
+export const questionGeneratorSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    sessionTheme: {
+      type: Type.STRING,
+      description: "Tema ceria untuk sesi latihan ini, misal Petualangan Pecahan di Pasar",
+    },
+    adaptiveStrategyUsed: {
+      type: Type.STRING,
+      description:
+        "Penjelasan singkat bagaimana soal disesuaikan dengan kelas dan feedback Agent 4 sebelumnya",
+    },
+    questions: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING, description: "ID unik soal, misal Q1, Q2, Q3" },
+          format: {
+            type: Type.STRING,
+            enum: [
+              "multiple_choice",
+              "short_answer",
+              "matching",
+              "true_false",
+              "story_problem",
+            ],
+          },
+          competencyCode: { type: Type.STRING },
+          competencyName: { type: Type.STRING },
+          difficulty: {
+            type: Type.STRING,
+            enum: ["mudah", "sedang", "menantang"],
+          },
+          storyContext: {
+            type: Type.STRING,
+            description: "Cerita pendek kontekstual jika format adalah story_problem",
+          },
+          prompt: { type: Type.STRING, description: "Teks pertanyaan utama yang jelas" },
+          options: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description:
+              "Opsi jawaban untuk multiple_choice, story_problem (3 opsi kelas 1-2, 4 opsi kelas 3-6), atau ['Benar','Salah'] untuk true_false",
+          },
+          correctAnswer: {
+            type: Type.STRING,
+            description:
+              "Jawaban benar persis seperti salah satu options (atau 'Benar'/'Salah', atau jawaban singkat utama, atau 'MATCHED' untuk format matching)",
+          },
+          acceptedAnswers: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: "Variasi jawaban benar untuk short_answer (angka/kata ekuivalen)",
+          },
+          matchingPairs: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                left: { type: Type.STRING },
+                right: { type: Type.STRING },
+              },
+              required: ["id", "left", "right"],
+            },
+            description: "Pasangan yang benar (3 pasang untuk kelas 1-2, 4 pasang untuk kelas 3-6) khusus format matching",
+          },
+          hint: {
+            type: Type.STRING,
+            description: "Petunjuk lembut tanpa membocorkan langsung jawabannya",
+          },
+          explanation: {
+            type: Type.STRING,
+            description: "Pembahasan singkat langkah penyelesaian yang mudah dipahami anak",
+          },
+          needsVisual: {
+            type: Type.BOOLEAN,
+            description:
+              "True HANYA jika gambar/diagram benar-benar membantu memahami soal (misal pecahan, bangun datar, bagian tumbuhan, jam, benda dihitung). False untuk soal teks murni.",
+          },
+          visualPrompt: {
+            type: Type.STRING,
+            description:
+              "Instruksi spesifik sederhana untuk Agent 5 menggambar SVG jika needsVisual=true (kosongkan jika false)",
+          },
+        },
+        required: [
+          "id",
+          "format",
+          "competencyCode",
+          "competencyName",
+          "difficulty",
+          "prompt",
+          "correctAnswer",
+          "hint",
+          "explanation",
+          "needsVisual",
+        ],
+      },
+    },
+  },
+  required: ["sessionTheme", "adaptiveStrategyUsed", "questions"],
+};
+
+// ---------------------------------------------------------------------------
+// AGENT 4: EVALUATOR & LEARNING ANALYST SCHEMA (TERMASUK FEEDBACK LOOP)
+// ---------------------------------------------------------------------------
+export const evaluatorAgentSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    score: { type: Type.INTEGER, description: "Skor akhir 0-100 sesuai hasil koreksi" },
+    correctCount: { type: Type.INTEGER },
+    totalQuestions: { type: Type.INTEGER },
+    starRating: { type: Type.INTEGER, description: "Jumlah bintang 1, 2, atau 3" },
+    badgeTitle: {
+      type: Type.STRING,
+      description: "Gelar penyemangat anak, misal Penjelajah Hebat atau Bintang Matematika",
+    },
+    kidFriendlySummary: {
+      type: Type.STRING,
+      description: "Apresiasi dan saran hangat dalam bahasa ramah anak",
+    },
+    parentTeacherNote: {
+      type: Type.STRING,
+      description: "Catatan analitis ringkas untuk orang tua/guru mendampingi anak di rumah",
+    },
+    strengths: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    areasToImprove: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    competencyAnalysis: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          competencyCode: { type: Type.STRING },
+          competencyName: { type: Type.STRING },
+          masteryLevel: {
+            type: Type.STRING,
+            enum: ["belum_menguasai", "mulai_berkembang", "mahir"],
+          },
+          accuracyPercent: { type: Type.INTEGER },
+          insight: { type: Type.STRING },
+        },
+        required: [
+          "competencyCode",
+          "competencyName",
+          "masteryLevel",
+          "accuracyPercent",
+          "insight",
+        ],
+      },
+    },
+    questionReviews: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          questionId: { type: Type.STRING },
+          isCorrect: { type: Type.BOOLEAN },
+          studentAnswerDisplay: { type: Type.STRING },
+          correctAnswerDisplay: { type: Type.STRING },
+          friendlyFeedback: { type: Type.STRING },
+          studyTip: { type: Type.STRING },
+        },
+        required: [
+          "questionId",
+          "isCorrect",
+          "studentAnswerDisplay",
+          "correctAnswerDisplay",
+          "friendlyFeedback",
+          "studyTip",
+        ],
+      },
+    },
+    feedbackForAgent2: {
+      type: Type.OBJECT,
+      description: "Structured feedback untuk Agent 2 (Material Researcher) pada sesi berikutnya",
+      properties: {
+        mode: {
+          type: Type.STRING,
+          enum: ["remedial", "reinforce", "enrichment"],
+        },
+        topicsToReexplain: { type: Type.ARRAY, items: { type: Type.STRING } },
+        misconceptionsDetected: { type: Type.ARRAY, items: { type: Type.STRING } },
+        preferredApproach: { type: Type.STRING },
+        focusSubtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: [
+        "mode",
+        "topicsToReexplain",
+        "misconceptionsDetected",
+        "preferredApproach",
+        "focusSubtopics",
+      ],
+    },
+    feedbackForAgent3: {
+      type: Type.OBJECT,
+      description: "Structured feedback untuk Agent 3 (Question Generator) pada sesi berikutnya",
+      properties: {
+        nextDifficulty: {
+          type: Type.STRING,
+          enum: ["mudah", "sedang", "menantang"],
+        },
+        targetCompetencies: { type: Type.ARRAY, items: { type: Type.STRING } },
+        prioritizedFormats: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.STRING,
+            enum: [
+              "multiple_choice",
+              "short_answer",
+              "matching",
+              "true_false",
+              "story_problem",
+            ],
+          },
+        },
+        scaffoldingLevel: {
+          type: Type.STRING,
+          enum: ["tinggi", "sedang", "rendah"],
+        },
+        avoidRepetitionNote: { type: Type.STRING },
+        recommendedActionLabel: {
+          type: Type.STRING,
+          description: "Label tombol latihan lanjutan ramah anak, misal Latihan Seru Pecahan Dasar",
+        },
+      },
+      required: [
+        "nextDifficulty",
+        "targetCompetencies",
+        "prioritizedFormats",
+        "scaffoldingLevel",
+        "avoidRepetitionNote",
+        "recommendedActionLabel",
+      ],
+    },
+  },
+  required: [
+    "score",
+    "correctCount",
+    "totalQuestions",
+    "starRating",
+    "badgeTitle",
+    "kidFriendlySummary",
+    "parentTeacherNote",
+    "strengths",
+    "areasToImprove",
+    "competencyAnalysis",
+    "questionReviews",
+    "feedbackForAgent2",
+    "feedbackForAgent3",
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// AGENT 5: SIMPLE VISUAL ILLUSTRATOR SCHEMA
+// ---------------------------------------------------------------------------
+export const visualIllustratorSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    questionId: { type: Type.STRING },
+    svgCode: {
+      type: Type.STRING,
+      description:
+        "Kode inline <svg viewBox='0 0 240 160' xmlns='http://www.w3.org/2000/svg'>...</svg> yang sangat ringan, ramah anak, warna pastel cerah, tanpa script/animasi berat",
+    },
+    altText: {
+      type: Type.STRING,
+      description: "Deskripsi aksesibilitas singkat dari gambar SVG",
+    },
+    caption: {
+      type: Type.STRING,
+      description: "Keterangan singkat di bawah gambar tanpa membocorkan kunci jawaban",
+    },
+  },
+  required: ["questionId", "svgCode", "altText", "caption"],
+};

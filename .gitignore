@@ -1,0 +1,28 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+
+# Next.js build output
+/.next/
+/out/
+/build
+
+# Environment variables (jangan pernah unggah API key ke GitHub)
+.env
+.env*.local
+!.env.example
+
+# Vercel
+.vercel
+
+# Debug & logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & TypeScript
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

@@ -1,0 +1,235 @@
+export type GradeLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type SubjectName =
+  | "Matematika"
+  | "Bahasa Indonesia"
+  | "IPAS"
+  | "Pendidikan Pancasila"
+  | "Bahasa Inggris";
+
+export type CurriculumPhase = "Fase A (Kelas 1-2)" | "Fase B (Kelas 3-4)" | "Fase C (Kelas 5-6)";
+
+export type QuestionFormat =
+  | "multiple_choice"
+  | "short_answer"
+  | "matching"
+  | "true_false"
+  | "story_problem";
+
+export type DifficultyLevel = "mudah" | "sedang" | "menantang";
+
+export type AdaptiveMode = "normal" | "remedial" | "reinforce" | "enrichment";
+
+export type MasteryLevel = "belum_menguasai" | "mulai_berkembang" | "mahir";
+
+// ============================================================================
+// AGENT 1: SYLLABUS COLLECTOR OUTPUT
+// ============================================================================
+export interface LearningObjective {
+  code: string;
+  description: string;
+  subtopic: string;
+  cognitiveLevel: string; // e.g., "C1 Mengingat", "C2 Memahami", "C3 Menerapkan", "C4 Menganalisis"
+}
+
+export interface SyllabusOutput {
+  grade: GradeLevel;
+  phase: CurriculumPhase;
+  subject: SubjectName;
+  mainTopic: string;
+  capaianPembelajaran: string;
+  learningObjectives: LearningObjective[];
+  ageLanguageGuidelines: string;
+}
+
+// ============================================================================
+// AGENT 2: MATERIAL RESEARCHER OUTPUT
+// ============================================================================
+export interface MaterialKeyPoint {
+  title: string;
+  explanation: string;
+  example: string;
+}
+
+export interface MaterialOutput {
+  title: string;
+  pedagogicalMode: AdaptiveMode;
+  introMessage: string;
+  keyPoints: MaterialKeyPoint[];
+  funFact: string;
+  remedialSpotlight?: string;
+}
+
+// ============================================================================
+// AGENT 3: QUESTION GENERATOR OUTPUT
+// ============================================================================
+export interface MatchingPair {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface GeneratedQuestion {
+  id: string;
+  format: QuestionFormat;
+  competencyCode: string;
+  competencyName: string;
+  difficulty: DifficultyLevel;
+  prompt: string;
+  storyContext?: string;
+  // Format-specific fields
+  options?: string[]; // multiple_choice, story_problem (when MCQ), true_false
+  correctAnswer: string; // MCQ option text, true/false ("Benar"|"Salah"), or primary short answer
+  acceptedAnswers?: string[]; // short_answer variations (case-insensitive)
+  matchingPairs?: MatchingPair[]; // matching format
+  hint: string;
+  explanation: string;
+  // Trigger for Agent 5 (Simple Visual Illustrator)
+  needsVisual: boolean;
+  visualPrompt?: string;
+}
+
+export interface QuestionBankOutput {
+  sessionTheme: string;
+  adaptiveStrategyUsed: string;
+  questions: GeneratedQuestion[];
+}
+
+// ============================================================================
+// AGENT 5: SIMPLE VISUAL ILLUSTRATOR OUTPUT
+// ============================================================================
+export interface VisualIllustration {
+  questionId: string;
+  svgCode: string;
+  altText: string;
+  caption: string;
+}
+
+// ============================================================================
+// COMBINED QUIZ SESSION PAYLOAD (API -> CLIENT)
+// ============================================================================
+export interface QuizQuestionWithVisual extends GeneratedQuestion {
+  illustration?: VisualIllustration;
+}
+
+export interface QuizSessionPayload {
+  sessionId: string;
+  sessionNumber: number;
+  grade: GradeLevel;
+  subject: SubjectName;
+  isDemoMode: boolean;
+  syllabus: SyllabusOutput;
+  material: MaterialOutput;
+  adaptiveStrategyUsed: string;
+  questions: QuizQuestionWithVisual[];
+  telemetry: {
+    visualsRequested: number;
+    visualsGenerated: number;
+    generationTimeMs: number;
+  };
+}
+
+// ============================================================================
+// STUDENT ANSWERS (CLIENT -> EVALUATE API)
+// ============================================================================
+export type StudentAnswerValue = string | Record<string, string>;
+
+export interface StudentSubmissionItem {
+  questionId: string;
+  answer: StudentAnswerValue;
+}
+
+export interface DeterministicGradeItem {
+  questionId: string;
+  format: QuestionFormat;
+  competencyCode: string;
+  competencyName: string;
+  prompt: string;
+  studentAnswerDisplay: string;
+  correctAnswerDisplay: string;
+  isCorrect: boolean;
+  explanation: string;
+}
+
+// ============================================================================
+// AGENT 4: EVALUATOR & LEARNING ANALYST OUTPUT + FEEDBACK PAYLOADS
+// ============================================================================
+export interface FeedbackForAgent2 {
+  mode: "remedial" | "reinforce" | "enrichment";
+  topicsToReexplain: string[];
+  misconceptionsDetected: string[];
+  preferredApproach: string;
+  focusSubtopics: string[];
+}
+
+export interface FeedbackForAgent3 {
+  nextDifficulty: DifficultyLevel;
+  targetCompetencies: string[];
+  prioritizedFormats: QuestionFormat[];
+  scaffoldingLevel: "tinggi" | "sedang" | "rendah";
+  avoidRepetitionNote: string;
+  recommendedActionLabel: string;
+}
+
+export interface AdaptiveFeedbackBundle {
+  fromSessionNumber: number;
+  previousScore: number;
+  feedbackForAgent2: FeedbackForAgent2;
+  feedbackForAgent3: FeedbackForAgent3;
+}
+
+export interface CompetencyAnalysis {
+  competencyCode: string;
+  competencyName: string;
+  masteryLevel: MasteryLevel;
+  accuracyPercent: number;
+  insight: string;
+}
+
+export interface QuestionReviewItem {
+  questionId: string;
+  isCorrect: boolean;
+  studentAnswerDisplay: string;
+  correctAnswerDisplay: string;
+  friendlyFeedback: string;
+  studyTip: string;
+}
+
+export interface EvaluationReportOutput {
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  starRating: 1 | 2 | 3;
+  badgeTitle: string;
+  kidFriendlySummary: string;
+  parentTeacherNote: string;
+  strengths: string[];
+  areasToImprove: string[];
+  competencyAnalysis: CompetencyAnalysis[];
+  questionReviews: QuestionReviewItem[];
+  feedbackForAgent2: FeedbackForAgent2;
+  feedbackForAgent3: FeedbackForAgent3;
+}
+
+// ============================================================================
+// API REQUEST TYPES
+// ============================================================================
+export interface GenerateQuizRequest {
+  grade: GradeLevel;
+  subject: SubjectName;
+  topicHint?: string;
+  questionCount?: number;
+  sessionNumber?: number;
+  previousFeedback?: AdaptiveFeedbackBundle;
+  forceDemo?: boolean;
+}
+
+export interface EvaluateQuizRequest {
+  grade: GradeLevel;
+  subject: SubjectName;
+  sessionNumber: number;
+  syllabus: SyllabusOutput;
+  questions: GeneratedQuestion[];
+  answers: StudentSubmissionItem[];
+  isDemoMode?: boolean;
+}

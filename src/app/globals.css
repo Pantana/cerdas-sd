@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+@layer utilities {
+  .card-soft {
+    @apply bg-white rounded-3xl border-2 border-slate-100 shadow-playful;
+  }
+
+  .btn-touch {
+    @apply min-h-[48px] rounded-2xl font-bold transition-transform active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100;
+  }
+}
