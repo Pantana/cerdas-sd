@@ -152,8 +152,8 @@ export default function SetupScreen({
 
           <div className="pt-3 border-t border-slate-200 space-y-2.5">
             <p className="text-sm font-bold text-slate-900">Jumlah Soal Latihan</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[4, 5, 6].map((count) => {
+            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-2">
+              {[4, 5, 6, 8, 10].map((count) => {
                 const selected = questionCount === count;
                 return (
                   <button

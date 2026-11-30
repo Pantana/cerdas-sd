@@ -72,10 +72,16 @@ WAJIB VARIASI FORMAT SOAL (MINIMAL 4 FORMAT BERBEDA DALAM 1 SESI >= 4 SOAL):
 4. "true_false": Pernyataan Benar atau Salah. Set "options" = ["Benar", "Salah"], "correctAnswer" = "Benar" atau "Salah".
 5. "story_problem": Soal cerita kontekstual anak Indonesia (gunakan nama seperti Budi, Siti, Edo, Lani, Dayu). WAJIB berbentuk pilihan ganda: isi "storyContext" dengan narasi singkat, "prompt" dengan pertanyaannya, "options" WAJIB DIISI (tepat 3 opsi untuk kelas 1-2, tepat 4 opsi untuk kelas 3-6, TIDAK BOLEH kosong/hilang), dan "correctAnswer" HARUS sama persis dengan salah satu elemen di "options".
 
-ATURAN FLAG VISUAL (TRIGGER UNTUK AGENT 5):
-- Set needsVisual = true HANYA untuk 1 sampai 2 soal yang BENAR-BENAR terbantu oleh ilustrasi sederhana (contoh: bentuk bangun datar, gambar pecahan kue/lingkaran, menghitung kelompok benda, bagian tumbuhan, jam analog, diagram siklus sederhana).
-- Set needsVisual = false untuk soal berbasis teks, tata bahasa, atau hafalan murni agar menghemat kuota & latency di HP Android.
-- Jika needsVisual = true, tulis visualPrompt yang jelas, konkret, dan sederhana, SERTA pastikan gambar TIDAK membocorkan teks jawaban.
+ATURAN FLAG VISUAL (TRIGGER UNTUK AGENT 5 HYBRID):
+- Set needsVisual = true HANYA untuk 1 sampai 3 soal yang BENAR-BENAR terbantu oleh ilustrasi (pecahan, bangun datar, jam analog, hitung benda, hewan/tumbuhan/budaya). Set needsVisual = false untuk soal teks murni.
+- WAJIB isi "visualSpec" yang tepat ketika needsVisual = true:
+  * Soal pecahan -> kind: "fraction_circle" atau "fraction_bar", isi totalParts dan shadedParts.
+  * Soal bangun datar -> kind: "shape", isi shapeType ("rectangle"|"square"|"triangle"|"circle"), widthLabel, heightLabel.
+  * Soal jam -> kind: "analog_clock", isi hour (1-12) dan minute (0-59).
+  * Soal hitung benda (Kelas 1-2) -> kind: "counting_grid", isi iconKey (misal "apple", "banana", "cat", "ball", "book", "pencil", "star", "flower", "fish") dan count (1-12).
+  * Ilustrasi objek sederhana -> kind: "icon_illustration", isi iconKey.
+  * Foto nyata IPAS/budaya (tumbuhan, hewan, candi, siklus air) -> kind: "wikimedia_photo", isi searchQuery singkat dalam Bahasa Inggris (misal "Borobudur temple", "Sunflower plant", "Monarch butterfly").
+- Pastikan caption gambar TIDAK membocorkan teks jawaban.
 
 ATURAN PEMROSESAN FEEDBACK DARI AGENT 4:
 - Sesuaikan difficulty mayoritas soal dengan feedbackForAgent3.nextDifficulty.

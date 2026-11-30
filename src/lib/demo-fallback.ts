@@ -153,6 +153,7 @@ export function buildDemoQuizSession(
           visualPrompt: "4 apel merah ramah anak",
           illustration: {
             questionId: "Q1",
+            sourceType: "geometry_svg",
             svgCode: APPLES_SVG,
             altText: "Gambar empat apel merah",
             caption: "Ayo hitung jumlah apel merah pada gambar!",
@@ -323,6 +324,7 @@ export function buildDemoQuizSession(
         visualPrompt: "Lingkaran dibagi 4 bagian sama besar, 1 bagian diwarnai biru",
         illustration: {
           questionId: "Q1",
+          sourceType: "geometry_svg",
           svgCode: FRACTION_SVG,
           altText: "Lingkaran terbagi empat dengan satu bagian berwarna biru",
           caption: "Amati bagian yang diwarnai biru dibandingkan seluruh bagian lingkaran.",
@@ -344,6 +346,7 @@ export function buildDemoQuizSession(
         visualPrompt: "Persegi panjang ukuran 8 cm x 4 cm",
         illustration: {
           questionId: "Q2",
+          sourceType: "geometry_svg",
           svgCode: RECTANGLE_SVG,
           altText: "Persegi panjang berukuran panjang 8 cm dan lebar 4 cm",
           caption: "Hitung jumlah panjang seluruh sisi di tepi persegi panjang.",

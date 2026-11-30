@@ -119,7 +119,9 @@ export default function HomePage() {
 
       const questionBank = step3.questionBank;
       const visualTargets = questionBank.questions.filter(
-        (q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim())
+        (q) =>
+          q.needsVisual === true &&
+          (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
       );
 
       // Soal langsung siap dibuka tanpa perlu menunggu Agent 5 selesai!

@@ -190,12 +190,54 @@ export const questionGeneratorSchema: Schema = {
           needsVisual: {
             type: Type.BOOLEAN,
             description:
-              "True HANYA jika gambar/diagram benar-benar membantu memahami soal (misal pecahan, bangun datar, bagian tumbuhan, jam, benda dihitung). False untuk soal teks murni.",
+              "True HANYA jika gambar/diagram benar-benar membantu memahami soal (pecahan, bangun datar, jam analog, hitung benda, hewan/tumbuhan/budaya). False untuk soal teks murni.",
           },
           visualPrompt: {
             type: Type.STRING,
             description:
-              "Instruksi spesifik sederhana untuk Agent 5 menggambar SVG jika needsVisual=true (kosongkan jika false)",
+              "Deskripsi singkat gambar yang dibutuhkan jika needsVisual=true (kosongkan jika false)",
+          },
+          visualSpec: {
+            type: Type.OBJECT,
+            description:
+              "Spesifikasi terstruktur untuk Agent 5 Hybrid jika needsVisual=true. Pilih kind sesuai kebutuhan soal.",
+            properties: {
+              kind: {
+                type: Type.STRING,
+                enum: [
+                  "fraction_circle",
+                  "fraction_bar",
+                  "shape",
+                  "analog_clock",
+                  "counting_grid",
+                  "icon_illustration",
+                  "wikimedia_photo",
+                ],
+              },
+              caption: { type: Type.STRING },
+              totalParts: { type: Type.INTEGER, description: "Untuk pecahan (2 sampai 12)" },
+              shadedParts: { type: Type.INTEGER, description: "Bagian diwarnai pada pecahan" },
+              shapeType: {
+                type: Type.STRING,
+                enum: ["rectangle", "square", "triangle", "circle"],
+              },
+              widthLabel: { type: Type.STRING, description: "Misal '8 cm' atau 's = 6 cm'" },
+              heightLabel: { type: Type.STRING, description: "Misal '4 cm'" },
+              hour: { type: Type.INTEGER, description: "Jam 1 sampai 12 untuk analog_clock" },
+              minute: { type: Type.INTEGER, description: "Menit 0 sampai 59 untuk analog_clock" },
+              iconKey: {
+                type: Type.STRING,
+                description:
+                  "Kata kunci benda/hewan/buah dalam Bahasa Inggris sederhana (misal: apple, banana, orange, cat, dog, bird, fish, butterfly, flower, tree, book, pencil, ball, star, sun, cloud, rain, house, car, bicycle, clock, cake, family, school, flag_id)",
+              },
+              count: { type: Type.INTEGER, description: "Jumlah benda (1 sampai 12) untuk counting_grid" },
+              searchQuery: {
+                type: Type.STRING,
+                description:
+                  "Kata kunci pencarian singkat Bahasa Inggris/Indonesia untuk foto edukatif Wikimedia Commons (misal: 'Borobudur temple', 'Monarch butterfly', 'Plant leaf', 'Water cycle diagram')",
+              },
+            },
+            required: ["kind"],
           },
         },
         required: [

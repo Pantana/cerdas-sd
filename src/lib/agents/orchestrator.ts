@@ -1,12 +1,11 @@
 import { runStructuredAgent } from "@/lib/gemini";
-import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
 import { getCachedSyllabus } from "@/lib/curriculum-cache";
+import { resolveHybridVisual } from "@/lib/agents/visual-engine";
 import {
   AGENT_1_SYLLABUS_PROMPT,
   AGENT_2_MATERIAL_PROMPT,
   AGENT_3_QUESTION_PROMPT,
   AGENT_4_EVALUATOR_PROMPT,
-  AGENT_5_ILLUSTRATOR_PROMPT,
   getGradeCognitiveProfile,
 } from "@/lib/agents/prompts";
 import {
@@ -14,7 +13,6 @@ import {
   materialAgentSchema,
   questionGeneratorSchema,
   syllabusAgentSchema,
-  visualIllustratorSchema,
 } from "@/lib/agents/schemas";
 import type {
   AdaptiveFeedbackBundle,
@@ -125,7 +123,7 @@ export async function runAgent3Questions(params: {
     previousFeedback,
   } = params;
   const cognitiveProfile = getGradeCognitiveProfile(grade);
-  const clampedCount = Math.min(Math.max(questionCount, 4), 8);
+  const clampedCount = Math.min(Math.max(questionCount, 4), 10);
 
   const agent3Prompt = JSON.stringify({
     grade,
@@ -143,7 +141,7 @@ export async function runAgent3Questions(params: {
     userPrompt: `Buat tepat ${clampedCount} soal interaktif yang bervariasi (minimal 4 format berbeda) sesuai profil kelas dan feedback Agent 4. PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong:\n${agent3Prompt}`,
     responseSchema: questionGeneratorSchema,
     temperature: 0.55,
-    timeoutMs: 28_000,
+    timeoutMs: clampedCount >= 8 ? 38_000 : 28_000,
   });
 
   // Guardrail normalisasi agar setiap soal selalu memiliki kontrol jawaban yang valid
@@ -222,48 +220,29 @@ export async function runAgent3Questions(params: {
 }
 
 // ============================================================================
-// AGENT 5: SIMPLE VISUAL ILLUSTRATOR (CONDITIONAL PARALLEL TRIGGER)
-// Dipicu HANYA untuk soal dengan needsVisual === true & visualPrompt ada.
-// Maksimal 2 ilustrasi per sesi agar ringan & super cepat di HP/Vercel.
+// AGENT 5: HYBRID VISUAL ILLUSTRATOR (GEOMETRI SVG + TWEMOJI + WIKIMEDIA)
+// Dipicu HANYA untuk soal dengan needsVisual === true.
+// Tanpa panggilan LLM tambahan sehingga instan, akurat, dan mudah dikenali anak.
 // ============================================================================
 export async function runAgent5Visuals(params: {
   grade: GradeLevel;
   subject: SubjectName;
   questions: GeneratedQuestion[];
 }): Promise<VisualIllustration[]> {
-  const { grade, subject, questions } = params;
+  const { questions } = params;
 
   const targets = questions
-    .filter((q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim()))
-    .slice(0, 2);
+    .filter(
+      (q) =>
+        q.needsVisual === true &&
+        (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
+    )
+    .slice(0, 3);
 
   if (targets.length === 0) return [];
 
   const visualResults = await Promise.allSettled(
-    targets.map(async (q) => {
-      const result = await runStructuredAgent<VisualIllustration>({
-        systemInstruction: AGENT_5_ILLUSTRATOR_PROMPT,
-        userPrompt: JSON.stringify({
-          questionId: q.id,
-          grade,
-          subject,
-          visualPrompt: q.visualPrompt,
-          questionContext: q.prompt,
-        }),
-        responseSchema: visualIllustratorSchema,
-        temperature: 0.35,
-        timeoutMs: 16_000,
-      });
-
-      const safeSvg = sanitizeInlineSvg(result.svgCode);
-      if (!safeSvg) return null;
-
-      return {
-        ...result,
-        questionId: q.id,
-        svgCode: safeSvg,
-      } satisfies VisualIllustration;
-    })
+    targets.map((q) => resolveHybridVisual(q))
   );
 
   const visuals: VisualIllustration[] = [];
@@ -320,7 +299,9 @@ export async function orchestrateQuizGeneration(
   });
 
   const questionsNeedingVisual = questionBank.questions.filter(
-    (q) => q.needsVisual === true && Boolean(q.visualPrompt?.trim())
+    (q) =>
+      q.needsVisual === true &&
+      (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
   );
 
   const visuals = await runAgent5Visuals({
@@ -406,7 +387,7 @@ export async function orchestrateEvaluation(
     userPrompt: `Analisis hasil latihan siswa dan hasilkan rapor lengkap serta structured feedback untuk Agent 2 & Agent 3:\n${agent4Prompt}`,
     responseSchema: evaluatorAgentSchema,
     temperature: 0.35,
-    timeoutMs: 28_000,
+    timeoutMs: 36_000,
   });
 
   const starRating: 1 | 2 | 3 = score >= 85 ? 3 : score >= 60 ? 2 : 1;

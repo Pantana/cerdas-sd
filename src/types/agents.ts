@@ -69,6 +69,35 @@ export interface MatchingPair {
   right: string;
 }
 
+export type VisualKind =
+  | "fraction_circle"
+  | "fraction_bar"
+  | "shape"
+  | "analog_clock"
+  | "counting_grid"
+  | "icon_illustration"
+  | "wikimedia_photo";
+
+export interface VisualSpec {
+  kind: VisualKind;
+  caption?: string;
+  // fraction_circle / fraction_bar
+  totalParts?: number;
+  shadedParts?: number;
+  // shape
+  shapeType?: "rectangle" | "square" | "triangle" | "circle";
+  widthLabel?: string;
+  heightLabel?: string;
+  // analog_clock
+  hour?: number;
+  minute?: number;
+  // counting_grid / icon_illustration
+  iconKey?: string;
+  count?: number;
+  // wikimedia_photo
+  searchQuery?: string;
+}
+
 export interface GeneratedQuestion {
   id: string;
   format: QuestionFormat;
@@ -84,9 +113,10 @@ export interface GeneratedQuestion {
   matchingPairs?: MatchingPair[]; // matching format
   hint: string;
   explanation: string;
-  // Trigger for Agent 5 (Simple Visual Illustrator)
+  // Trigger for Agent 5 (Hybrid Visual Resolver)
   needsVisual: boolean;
   visualPrompt?: string;
+  visualSpec?: VisualSpec;
 }
 
 export interface QuestionBankOutput {
@@ -96,13 +126,17 @@ export interface QuestionBankOutput {
 }
 
 // ============================================================================
-// AGENT 5: SIMPLE VISUAL ILLUSTRATOR OUTPUT
+// AGENT 5: HYBRID VISUAL ILLUSTRATOR OUTPUT
 // ============================================================================
 export interface VisualIllustration {
   questionId: string;
-  svgCode: string;
+  sourceType: "geometry_svg" | "twemoji_icon" | "twemoji_grid" | "wikimedia_photo";
+  svgCode?: string;
+  imageUrl?: string;
+  gridCount?: number;
   altText: string;
   caption: string;
+  attribution?: string;
 }
 
 // ============================================================================
