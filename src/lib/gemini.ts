@@ -1,12 +1,11 @@
 import { GoogleGenAI, type Schema } from "@google/genai";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
 const FALLBACK_MODELS = [
-  DEFAULT_GEMINI_MODEL,
-  "gemini-3.8-flash-lite",
-  "gemini-2.5-flash-lite",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
 ];
 
 export function hasGeminiApiKey(): boolean {
