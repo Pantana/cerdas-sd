@@ -1,6 +1,7 @@
 import { GoogleGenAI, type Schema } from "@google/genai";
 
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
 export function hasGeminiApiKey(): boolean {
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -22,9 +23,18 @@ interface StructuredCallOptions {
   temperature?: number;
 }
 
+function isModelNotFoundError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("NOT_FOUND") ||
+    msg.includes("404") ||
+    msg.includes("no longer available")
+  );
+}
+
 /**
- * Helper terpusat untuk memanggil Gemini 2.5 Flash dengan Structured Outputs (JSON Schema).
- * Memastikan setiap agent mengembalikan JSON valid sesuai kontrak TypeScript.
+ * Helper terpusat untuk memanggil Gemini Flash dengan Structured Outputs (JSON Schema).
+ * Otomatis fallback ke gemini-3.8-flash jika model lama (misal gemini-2.5-flash) mengembalikan 404.
  */
 export async function runStructuredAgent<T>({
   systemInstruction,
@@ -34,16 +44,28 @@ export async function runStructuredAgent<T>({
 }: StructuredCallOptions): Promise<T> {
   const ai = getClient();
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: userPrompt,
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json",
-      responseSchema,
-      temperature,
-    },
-  });
+  const callModel = (model: string) =>
+    ai.models.generateContent({
+      model,
+      contents: userPrompt,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema,
+        temperature,
+      },
+    });
+
+  let response;
+  try {
+    response = await callModel(GEMINI_MODEL);
+  } catch (err) {
+    if (GEMINI_MODEL !== DEFAULT_GEMINI_MODEL && isModelNotFoundError(err)) {
+      response = await callModel(DEFAULT_GEMINI_MODEL);
+    } else {
+      throw err;
+    }
+  }
 
   const text = response.text?.trim();
   if (!text) {

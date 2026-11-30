@@ -1,6 +1,6 @@
 # CerdasSD — Aplikasi Latihan Ulangan Interaktif SD (Kelas 1–6) Berbasis 5 AI Agent
 
-Aplikasi web edukasi **Kurikulum Merdeka SD** yang ringan, ramah anak, responsif di **HP Android** maupun **Laptop/PC**, serta menerapkan **Adaptive Multi-Agent Feedback Loop** (`Agent 4 -> Agent 2 & Agent 3`) menggunakan **Next.js App Router + Tailwind CSS + Google Gemini 2.5 Flash**.
+Aplikasi web edukasi **Kurikulum Merdeka SD** yang ringan, ramah anak, responsif di **HP Android** maupun **Laptop/PC**, serta menerapkan **Adaptive Multi-Agent Feedback Loop** (`Agent 4 -> Agent 2 & Agent 3`) menggunakan **Next.js App Router + Tailwind CSS + Google Gemini 3.8 Flash**.
 
 ## Arsitektur 5 AI Agent
 1. **Agent 1 (Syllabus Collector)** — Memetakan Fase A/B/C, Capaian Pembelajaran (CP), dan Tujuan Pembelajaran (TP).
