@@ -129,8 +129,12 @@ export async function runAgent2Material(params: {
   });
 }
 
+function stripOptionLetterPrefix(text: string): string {
+  return text.replace(/^\s*[A-E][.)]\s+/i, "").trim();
+}
+
 function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): GeneratedQuestion {
-  const cleanOptions = Array.isArray(q.options)
+  const rawCleanOptions = Array.isArray(q.options)
     ? Array.from(
         new Set(
           q.options
@@ -139,6 +143,12 @@ function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): Gener
         )
       )
     : [];
+  const allHaveLetterPrefix =
+    rawCleanOptions.length >= 2 &&
+    rawCleanOptions.every((o) => /^\s*[A-E][.)]\s+/i.test(o));
+  const cleanOptions = allHaveLetterPrefix
+    ? Array.from(new Set(rawCleanOptions.map(stripOptionLetterPrefix).filter(Boolean)))
+    : rawCleanOptions;
 
   if (q.format === "true_false") {
     return {
@@ -151,7 +161,10 @@ function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): Gener
 
   if (q.format === "multiple_choice" || q.format === "story_problem") {
     if (cleanOptions.length >= 2) {
-      const answerTrimmed = q.correctAnswer?.trim() || cleanOptions[0];
+      const rawAnswerTrimmed = q.correctAnswer?.trim() || cleanOptions[0];
+      const answerTrimmed = allHaveLetterPrefix
+        ? stripOptionLetterPrefix(rawAnswerTrimmed)
+        : rawAnswerTrimmed;
       const existsInOptions = cleanOptions.some(
         (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
       );
@@ -383,6 +396,7 @@ export async function runAgent6QualityAuditor(params: {
 // ============================================================================
 const DETERMINISTIC_VISUAL_KINDS = new Set([
   "electric_circuit",
+  "plant_parts",
   "visual_arithmetic",
   "counting_grid",
   "icon_illustration",

@@ -75,6 +75,7 @@ export type VisualKind =
   | "shape"
   | "analog_clock"
   | "electric_circuit"
+  | "plant_parts"
   | "visual_arithmetic"
   | "bar_chart"
   | "counting_grid"
@@ -105,6 +106,8 @@ export interface VisualSpec {
   bulbCount?: number;
   switchState?: "all_closed" | "s1_open" | "s2_open" | "main_open";
   showPowerState?: boolean;
+  // plant_parts (1=Bunga, 2=Daun, 3=Batang, 4=Akar, atau panah tunggal '?' pada bagian tertentu)
+  highlightPart?: "bunga" | "daun" | "batang" | "akar" | "all";
   // visual_arithmetic
   operator?: "+" | "-";
   leftCount?: number;

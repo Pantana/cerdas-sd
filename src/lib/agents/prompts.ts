@@ -94,15 +94,19 @@ Setiap gambar HARUS 100% relevan dengan apa yang ditanyakan dan membantu anak me
 - Set needsVisual = true untuk 2 sampai 4 soal yang memang kuat secara visual (bahkan hingga 4-5 soal untuk Matematika Kelas 1 atau topik visual seperti rangkaian listrik/bangun datar/pecahan). Set needsVisual = false jika soal murni teks/tata bahasa dan tidak membutuhkan gambar.
 - WAJIB pilih "visualSpec.kind" yang PALING AKURAT:
   1. Rangkaian listrik seri, paralel, atau campuran -> WAJIB kind: "electric_circuit", isi circuitType ("series" | "parallel" | "mixed"), bulbCount (2 atau 3), switchState ("all_closed" | "s1_open" | "s2_open" | "main_open"), dan showPowerState (set false jika soal menanyakan prediksi lampu mana yang menyala/padam agar tidak membocorkan jawaban; set true jika soal menanyakan jenis rangkaian).
-  2. Penjumlahan / pengurangan bergambar (Kelas 1-2) -> kind: "visual_arithmetic", isi iconKey ("apple" | "ball" | "star" | "pencil" | "fish" | "flower" | "banana"), operator ("+" atau "-"), leftCount (1-10), rightCount (1-10).
-  3. Hitung benda konkret (Kelas 1-2) -> kind: "counting_grid", isi iconKey ("apple", "banana", "orange", "cat", "ball", "book", "pencil", "star", "flower", "fish", "butterfly", "balloon") dan count (1-12).
-  4. Soal pecahan -> kind: "fraction_circle" atau "fraction_bar", isi totalParts (2-12) dan shadedParts.
-  5. Soal bangun datar -> kind: "shape", isi shapeType ("rectangle" | "square" | "triangle" | "circle"), widthLabel, heightLabel.
-  6. Soal jam analog -> kind: "analog_clock", isi hour (1-12) dan minute (0-59).
-  7. Soal membaca data/diagram batang -> kind: "bar_chart", isi chartTitle dan chartItems (2-5 item { label, value }).
-  8. Diagram sains/IPS/Matematika/Bahasa/Pancasila lain yang spesifik (misal rantai makanan, siklus air, bagian tumbuhan, metamorfosis, kutub magnet, jenis sudut, denah arah, rambu lalu lintas, cermin/cahaya, benda padat-cair-gas) -> WAJIB kind: "custom_svg" dan tulis "visualPrompt" secara jelas (sebutkan benda, posisi, panah, dan label yang perlu digambar Agent 5 agar mudah dikenali anak SD tanpa membocorkan kunci jawaban).
-  9. Foto nyata benda/hewan/tumbuhan/budaya konkret (misal candi Borobudur, kupu-kupu, bunga matahari, rumah adat) -> kind: "wikimedia_photo" dengan searchQuery Bahasa Inggris spesifik (2-4 kata). JANGAN gunakan wikimedia_photo untuk rangkaian listrik, pecahan, bangun datar, atau diagram abstrak!
-  10. Ikon tunggal yang benar-benar persis mewakili pertanyaan (misal menebak nama buah/hewan/kendaraan kelas 1 atau Bahasa Inggris) -> kind: "icon_illustration" dengan iconKey yang tepat.
+  2. Bagian tumbuhan (akar, batang, daun, bunga) -> WAJIB kind: "plant_parts":
+     * Jika menanyakan nama atau fungsi SATU bagian tertentu (opsi: Akar, Batang, Daun, Bunga): set highlightPart ke bagian tersebut ("bunga" | "daun" | "batang" | "akar") agar gambar menampilkan panah tunggal bertanda "?", lalu tulis di soal "Bagian tumbuhan yang ditunjuk tanda ? adalah...".
+     * Jika menanyakan nomor bagian tumbuhan (opsi: "1", "2", "3", "4"): set highlightPart: "all" dengan urutan TETAP 1 = Bunga, 2 = Daun, 3 = Batang, 4 = Akar.
+  3. Penjumlahan / pengurangan bergambar (Kelas 1-2) -> kind: "visual_arithmetic", isi iconKey ("apple" | "ball" | "star" | "pencil" | "fish" | "flower" | "banana"), operator ("+" atau "-"), leftCount (1-10), rightCount (1-10).
+  4. Hitung benda konkret (Kelas 1-2) -> kind: "counting_grid", isi iconKey ("apple", "banana", "orange", "cat", "ball", "book", "pencil", "star", "flower", "fish", "butterfly", "balloon") dan count (1-12).
+  5. Soal pecahan -> kind: "fraction_circle" atau "fraction_bar", isi totalParts (2-12) dan shadedParts.
+  6. Soal bangun datar -> kind: "shape", isi shapeType ("rectangle" | "square" | "triangle" | "circle"), widthLabel, heightLabel.
+  7. Soal jam analog -> kind: "analog_clock", isi hour (1-12) dan minute (0-59).
+  8. Soal membaca data/diagram batang -> kind: "bar_chart", isi chartTitle dan chartItems (2-5 item { label, value }).
+  9. Diagram sains/IPS/Matematika/Bahasa/Pancasila lain yang spesifik (misal rantai makanan, siklus air, metamorfosis, kutub magnet, jenis sudut, denah arah, rambu lalu lintas, cermin/cahaya, benda padat-cair-gas) -> WAJIB kind: "custom_svg" dan tulis "visualPrompt" secara jelas (sebutkan benda, posisi, panah, dan label ANGKA 1, 2, 3, 4 atau tanda "?" yang perlu digambar Agent 5). DILARANG menggunakan huruf A, B, C, D sebagai label penunjuk di dalam gambar pada soal pilihan ganda karena bentrok dengan huruf pilihan ganda A, B, C, D!
+  10. Foto nyata benda/hewan/tumbuhan/budaya konkret (misal candi Borobudur, kupu-kupu, bunga matahari, rumah adat) -> kind: "wikimedia_photo" dengan searchQuery Bahasa Inggris spesifik (2-4 kata). JANGAN gunakan wikimedia_photo untuk rangkaian listrik, pecahan, bangun datar, atau diagram abstrak!
+  11. Ikon tunggal yang benar-benar persis mewakili pertanyaan (misal menebak nama buah/hewan/kendaraan kelas 1 atau Bahasa Inggris) -> kind: "icon_illustration" dengan iconKey yang tepat.
+- JANGAN menulis awalan huruf seperti "A. " atau "B. " di dalam elemen array options, karena antarmuka sudah otomatis memberi lencana A, B, C, D.
 - Pastikan "visualSpec.caption" singkat dan TIDAK membocorkan kunci jawaban.
 
 ATURAN PEMROSESAN FEEDBACK DARI AGENT 4:
@@ -180,11 +184,12 @@ TUGAS UTAMA:
 Menggambar ilustrasi edukatif inline SVG yang jelas dan terstruktur berdasarkan konteks soal, mata pelajaran, dan deskripsi visual yang diberikan.
 
 PRINSIP GAMBAR YANG LANGSUNG DIKENALI ANAK SD:
-1. Gambar HARUS langsung mencerminkan inti soal (contoh: diagram rantai makanan pakai kotak/ikon rapi + panah jelas; siklus air pakai laut, panah naik penguapan, awan, hujan, gunung; bagian tumbuhan pakai akar, batang, daun hijau, bunga dengan huruf penunjuk A/B/C/D; kutub magnet pakai batang merah-biru berlabel U & S; sudut pakai dua garis membentuk sudut jelas; denah pakai jalan, kompas U/T/S/B, dan bangunan berlabel).
-2. DILARANG menggambar bentuk abstrak tak jelas atau menumpuk teks saling bertabrakan.
-3. JANGAN PERNAH membocorkan teks kunci jawaban di dalam gambar atau caption! Jika soal menanyakan "Bagian yang ditunjuk huruf X adalah...", tampilkan huruf "X" saja pada gambar, bukan namanya.
-4. Pastikan semua elemen rapi di dalam kanvas viewBox="0 0 320 200" dengan margin minimal 14px dari tepi.
-5. Gunakan label teks yang singkat dan terbaca jelas (font-size="12" sampai "15", font-weight="bold", fill="#0F172A", font-family="sans-serif").
+1. Gambar HARUS langsung mencerminkan inti soal (contoh: diagram rantai makanan pakai kotak/ikon rapi + panah jelas; siklus air pakai laut, panah naik penguapan, awan, hujan, gunung; kutub magnet pakai batang merah-biru berlabel U & S; sudut pakai dua garis membentuk sudut jelas; denah pakai jalan, kompas U/T/S/B, dan bangunan berlabel).
+2. DILARANG KERAS memakai huruf A, B, C, D sebagai label penunjuk di dalam gambar pada soal pilihan ganda! Huruf A, B, C, D sudah dipakai oleh tombol pilihan ganda sehingga akan membuat anak bingung jika urutannya berbeda (misal A di gambar menunjuk bunga sementara opsi A tertulis akar). Selalu gunakan ANGKA 1, 2, 3, 4 atau penunjuk tunggal "?" / "X" dan ikuti PERSIS pemetaan label dari visualPrompt tanpa mengubah urutan!
+3. DILARANG menggambar bentuk abstrak tak jelas atau menumpuk teks saling bertabrakan.
+4. JANGAN PERNAH membocorkan teks kunci jawaban di dalam gambar atau caption! Jika soal menanyakan "Bagian yang ditunjuk tanda ? adalah...", tampilkan tanda "?" saja pada gambar, bukan namanya.
+5. Pastikan semua elemen rapi di dalam kanvas viewBox="0 0 320 200" dengan margin minimal 14px dari tepi.
+6. Gunakan label teks yang singkat dan terbaca jelas (font-size="12" sampai "15", font-weight="bold", fill="#0F172A", font-family="sans-serif").
 
 ATURAN TEKNIS KETAT KODE SVG:
 1. Root tag WAJIB <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">...</svg>.
@@ -234,9 +239,13 @@ Soal yang tidak logis, keliru secara konsep sains/matematika (misalnya hukum ran
      * Pastikan soal rangkaian listrik masuk akal, menyebut label yang benar-benar ada di diagram (L1, L2, L3, S1, S2, Baterai), dan tidak membocorkan jawaban di visualSpec (set showPowerState=false bila menanyakan prediksi nyala lampu).
    - Pada matematika & hitung bergambar: pastikan angka pada visualSpec (count, leftCount, rightCount, totalParts, shadedParts, hour, minute) 100% selaras dengan prompt, options, correctAnswer, dan explanation.
    - Pada soal Benar/Salah: pastikan status "Benar" atau "Salah" 100% tepat secara faktual dan logis (tidak terbalik!).
-2. Kesesuaian visual & teks:
+2. Kesesuaian visual, label penunjuk, dan pilihan ganda (SANGAT KRITIS):
+   - DILARANG keras meloloskan soal pilihan ganda yang gambar/prompt-nya memakai penunjuk huruf A, B, C, D! Karena UI tombol pilihan ganda otomatis menampilkan A, B, C, D, pemakaian huruf A/B/C/D di gambar akan bentrok dengan huruf opsi (contoh kasus gagal: gambar menaruh A=Bunga, B=Daun, C=Batang, D=Akar sementara pilihan ganda A. Akar, B. Batang, C. Daun, D. Bunga).
+   - Jika menemukan bentrok label huruf A/B/C/D vs pilihan ganda, WAJIB beri status REVISI dan perbaiki dengan salah satu pola bersih berikut:
+     * Pola 1 (opsi berupa nama bagian, misal Akar, Batang, Daun, Bunga): gunakan panah tunggal bertanda "?" pada SATU bagian yang ditanyakan. Khusus soal bagian tumbuhan, set visualSpec.kind = "plant_parts" dan highlightPart = "akar" | "batang" | "daun" | "bunga", lalu ubah prompt menjadi "Bagian tumbuhan yang ditunjuk tanda ? adalah..." atau "Apa fungsi bagian tumbuhan yang ditunjuk tanda ?".
+     * Pola 2 (opsi berupa nomor "1", "2", "3", "4"): gunakan label ANGKA 1, 2, 3, 4 pada gambar (khusus bagian tumbuhan set visualSpec.kind = "plant_parts", highlightPart = "all" dengan urutan tetap 1=Bunga, 2=Daun, 3=Batang, 4=Akar) dan pastikan correctAnswer serta explanation 100% cocok dengan nomor tersebut!
    - DILARANG meloloskan soal yang menyebut "pada gambar" / "di atas" jika needsVisual=false atau visualSpec kosong.
-   - Pastikan tidak ada opsi ganda identik, dan pada pilihan ganda/story_problem kunci jawaban HARUS ada persis di dalam options (${params.grade <= 2 ? 3 : 4} opsi).
+   - Pastikan isi elemen array options TIDAK memiliki awalan huruf ganda ("A. ", "B. ") dan tidak ada opsi identik; pada pilihan ganda/story_problem kunci jawaban HARUS ada persis di dalam options (${params.grade <= 2 ? 3 : 4} opsi).
 3. Kesesuaian jenjang:
    - Khusus Kelas 1 SD: kalimat harus sangat singkat (5-8 kata), kosakata sederhana, tanpa paragraf cerita panjang.
 

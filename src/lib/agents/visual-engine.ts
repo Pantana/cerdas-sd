@@ -457,6 +457,79 @@ export function renderElectricCircuitSvg(spec: VisualSpec): string {
 }
 
 // ============================================================================
+// TRACK 1B-2: DIAGRAM BAGIAN TUMBUHAN DETERMINISTIK (0ms, TANPA BENTROK A/B/C/D)
+// Urutan nomor tetap: 1 = Bunga, 2 = Daun, 3 = Batang, 4 = Akar.
+// Atau panah tunggal bertanda '?' ke satu bagian spesifik (highlightPart).
+// ============================================================================
+export function renderPlantPartsSvg(spec: VisualSpec): string {
+  const mode = spec.highlightPart || "all";
+
+  const drawCallout = (
+    targetX: number,
+    targetY: number,
+    badgeX: number,
+    badgeY: number,
+    label: string,
+    accent = "#0369A1"
+  ) => `<g>
+    <line x1="${badgeX}" y1="${badgeY}" x2="${targetX}" y2="${targetY}" stroke="${accent}" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="${targetX}" cy="${targetY}" r="3.5" fill="${accent}" stroke="#FFFFFF" stroke-width="1.2" />
+    <circle cx="${badgeX}" cy="${badgeY}" r="13" fill="${accent}" stroke="#FFFFFF" stroke-width="2" />
+    <text x="${badgeX}" y="${badgeY + 4.5}" text-anchor="middle" font-size="13" font-weight="bold" font-family="sans-serif" fill="#FFFFFF">${label}</text>
+  </g>`;
+
+  let callouts = "";
+  if (mode === "bunga") {
+    callouts = drawCallout(170, 44, 246, 44, "?", "#BE123C");
+  } else if (mode === "daun") {
+    callouts = drawCallout(110, 96, 56, 78, "?", "#BE123C");
+  } else if (mode === "batang") {
+    callouts = drawCallout(156, 118, 246, 118, "?", "#BE123C");
+  } else if (mode === "akar") {
+    callouts = drawCallout(166, 166, 246, 166, "?", "#BE123C");
+  } else {
+    callouts = [
+      drawCallout(170, 44, 248, 42, "1", "#0369A1"),
+      drawCallout(110, 96, 56, 78, "2", "#047857"),
+      drawCallout(156, 118, 248, 114, "3", "#B45309"),
+      drawCallout(166, 166, 248, 166, "4", "#334155"),
+    ].join("");
+  }
+
+  return `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="6" width="308" height="188" rx="14" fill="#EBF7FF" stroke="#CBD5E1" stroke-width="2" />
+    <!-- Lapisan tanah -->
+    <path d="M8 140 Q160 132 312 140 L312 182 Q312 192 300 192 L20 192 Q8 192 8 182 Z" fill="#FDE68A" />
+    <path d="M8 140 Q160 132 312 140" fill="none" stroke="#92400E" stroke-width="2.5" />
+    <!-- Akar bercabang -->
+    <g stroke="#78350F" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M150 138 Q148 162 150 184" />
+      <path d="M150 148 Q134 158 118 174" />
+      <path d="M150 154 Q168 162 184 176" />
+      <path d="M142 162 Q132 172 128 184" stroke-width="2.2" />
+      <path d="M158 162 Q166 172 172 184" stroke-width="2.2" />
+    </g>
+    <!-- Batang tegak -->
+    <rect x="145" y="62" width="10" height="78" rx="4" fill="#16A34A" stroke="#14532D" stroke-width="2" />
+    <!-- Daun kiri & kanan -->
+    <path d="M145 102 Q112 76 96 98 Q116 120 145 108 Z" fill="#22C55E" stroke="#14532D" stroke-width="2" />
+    <line x1="143" y1="104" x2="106" y2="98" stroke="#14532D" stroke-width="1.6" />
+    <path d="M155 96 Q188 70 204 92 Q184 114 155 102 Z" fill="#22C55E" stroke="#14532D" stroke-width="2" />
+    <line x1="157" y1="98" x2="194" y2="92" stroke="#14532D" stroke-width="1.6" />
+    <!-- Bunga di puncak -->
+    <g>
+      <circle cx="150" cy="30" r="10.5" fill="#FB7185" stroke="#9F1239" stroke-width="1.8" />
+      <circle cx="164" cy="40" r="10.5" fill="#FB7185" stroke="#9F1239" stroke-width="1.8" />
+      <circle cx="159" cy="56" r="10.5" fill="#FB7185" stroke="#9F1239" stroke-width="1.8" />
+      <circle cx="141" cy="56" r="10.5" fill="#FB7185" stroke="#9F1239" stroke-width="1.8" />
+      <circle cx="136" cy="40" r="10.5" fill="#FB7185" stroke="#9F1239" stroke-width="1.8" />
+      <circle cx="150" cy="45" r="9.5" fill="#FACC15" stroke="#92400E" stroke-width="1.8" />
+    </g>
+    ${callouts}
+  </svg>`;
+}
+
+// ============================================================================
 // TRACK 1C: PUSTAKA IKON VEKTOR INLINE SVG (0ms, TANPA CDN EKSTERNAL)
 // Digunakan untuk visual_arithmetic dan counting_grid agar gambar tidak pernah
 // hilang/gagal muat di jaringan HP dan 100% langsung dikenali anak SD.
@@ -1060,6 +1133,22 @@ export async function resolveHybridVisual(
           caption: inferredCircuit.caption || defaultCaption,
         };
       }
+    }
+  }
+
+  if (spec?.kind === "plant_parts") {
+    const svg = sanitizeInlineSvg(renderPlantPartsSvg(spec));
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText:
+          spec.highlightPart && spec.highlightPart !== "all"
+            ? "Diagram bagian tumbuhan dengan satu panah bertanda tanya"
+            : "Diagram bagian tumbuhan bernomor 1, 2, 3, dan 4",
+        caption: defaultCaption,
+      };
     }
   }
 

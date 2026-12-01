@@ -288,9 +288,108 @@ function inferMissingVisualSpec(q: GeneratedQuestion): VisualSpec | null {
   };
 }
 
+const PLANT_PART_NUMBERS: Record<"bunga" | "daun" | "batang" | "akar", string> = {
+  bunga: "1",
+  daun: "2",
+  batang: "3",
+  akar: "4",
+};
+
+function detectPlantPart(text: string): "bunga" | "daun" | "batang" | "akar" | null {
+  const lower = text.toLowerCase();
+  if (/\bbunga\b/.test(lower)) return "bunga";
+  if (/\bdaun\b/.test(lower)) return "daun";
+  if (/\bbatang\b/.test(lower)) return "batang";
+  if (/\bakar\b/.test(lower)) return "akar";
+  return null;
+}
+
+function isPlantPartsVisualQuestion(q: GeneratedQuestion): boolean {
+  const text = `${q.prompt} ${q.visualPrompt ?? ""} ${(q.options ?? []).join(" ")}`.toLowerCase();
+  const mentionsPlant = text.includes("tumbuhan") || text.includes("tanaman");
+  const partCount = ["akar", "batang", "daun", "bunga"].filter((p) =>
+    new RegExp(`\\b${p}\\b`).test(text)
+  ).length;
+  return (mentionsPlant && partCount >= 2) || partCount >= 3 || q.visualSpec?.kind === "plant_parts";
+}
+
+function reconcilePlantPartsQuestion(q: GeneratedQuestion): GeneratedQuestion {
+  const options = q.options ?? [];
+  const optionsAreNumbers =
+    options.length >= 2 &&
+    options.every((opt) => /^(?:nomor\s*)?[1-4]$/i.test(opt.trim()));
+
+  // Pola 2: Opsi berupa angka 1, 2, 3, 4 -> urutan tetap 1=Bunga, 2=Daun, 3=Batang, 4=Akar
+  if (optionsAreNumbers) {
+    const targetPart =
+      detectPlantPart(q.explanation) ??
+      detectPlantPart(q.prompt) ??
+      (q.visualSpec?.highlightPart && q.visualSpec.highlightPart !== "all"
+        ? q.visualSpec.highlightPart
+        : null);
+
+    const spec: VisualSpec = {
+      kind: "plant_parts",
+      highlightPart: "all",
+      caption: "Amati nomor 1, 2, 3, dan 4 pada gambar tumbuhan.",
+    };
+
+    if (targetPart) {
+      const targetNum = PLANT_PART_NUMBERS[targetPart];
+      const matchedOpt =
+        options.find((opt) => opt.trim().endsWith(targetNum)) ?? targetNum;
+      return {
+        ...q,
+        needsVisual: true,
+        prompt: q.prompt.replace(/\bhuruf\s+[A-D]\b/gi, `nomor ${targetNum}`),
+        correctAnswer: matchedOpt,
+        visualSpec: spec,
+      };
+    }
+
+    return {
+      ...q,
+      needsVisual: true,
+      visualSpec: spec,
+    };
+  }
+
+  // Pola 1: Opsi berupa nama bagian (Akar, Batang, Daun, Bunga) -> panah tunggal '?' agar TIDAK bentrok huruf A/B/C/D!
+  const answerPart =
+    detectPlantPart(q.correctAnswer) ??
+    (q.visualSpec?.highlightPart && q.visualSpec.highlightPart !== "all"
+      ? q.visualSpec.highlightPart
+      : null) ??
+    detectPlantPart(q.explanation);
+
+  if (!answerPart) {
+    return q;
+  }
+
+  const cleanPrompt = q.prompt
+    .replace(/\b(?:huruf|label|bagian)\s+[A-D]\b/gi, "tanda ?")
+    .replace(/\bditunjuk\s+(?:oleh\s+)?[A-D]\b/gi, "ditunjuk tanda ?");
+  const cleanExplanation = q.explanation
+    .replace(/\b(?:huruf|label|bagian)\s+[A-D]\b/gi, "tanda ?")
+    .replace(/\bditunjuk\s+(?:oleh\s+)?[A-D]\b/gi, "ditunjuk tanda ?");
+
+  return {
+    ...q,
+    needsVisual: true,
+    prompt: cleanPrompt,
+    explanation: cleanExplanation,
+    visualSpec: {
+      kind: "plant_parts",
+      highlightPart: answerPart,
+      caption: "Amati bagian tumbuhan yang ditunjuk tanda ?.",
+    },
+  };
+}
+
 /**
  * Verifikasi dan sinkronisasi deterministik antara visualSpec, prompt, options, dan correctAnswer.
- * Mencegah ketidaksesuaian jumlah benda gambar vs kunci jawaban, atau soal "pada gambar" tanpa visual.
+ * Mencegah ketidaksesuaian jumlah benda gambar vs kunci jawaban, bentrok huruf A/B/C/D gambar vs opsi,
+ * atau soal "pada gambar" tanpa visual.
  */
 export function verifyAndReconcileVisualQuestion(
   question: GeneratedQuestion,
@@ -316,6 +415,11 @@ export function verifyAndReconcileVisualQuestion(
 
   if (!q.needsVisual || !q.visualSpec) {
     return q;
+  }
+
+  // 1B. Guard khusus diagram bagian tumbuhan (cegah bentrok label A/B/C/D gambar vs pilihan ganda A/B/C/D)
+  if (isPlantPartsVisualQuestion(q) && (q.format === "multiple_choice" || q.format === "story_problem" || q.format === "short_answer")) {
+    return reconcilePlantPartsQuestion(q);
   }
 
   const spec: VisualSpec = { ...q.visualSpec };

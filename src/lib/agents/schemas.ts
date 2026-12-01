@@ -210,6 +210,7 @@ export const questionGeneratorSchema: Schema = {
                   "shape",
                   "analog_clock",
                   "electric_circuit",
+                  "plant_parts",
                   "visual_arithmetic",
                   "bar_chart",
                   "counting_grid",
@@ -247,6 +248,12 @@ export const questionGeneratorSchema: Schema = {
                 type: Type.BOOLEAN,
                 description:
                   "True jika lampu boleh ditampilkan menyala/padam langsung; false jika soal menanyakan prediksi lampu mana yang menyala/padam agar tidak membocorkan jawaban",
+              },
+              highlightPart: {
+                type: Type.STRING,
+                enum: ["bunga", "daun", "batang", "akar", "all"],
+                description:
+                  "Untuk plant_parts: pilih 'bunga'|'daun'|'batang'|'akar' untuk panah tunggal bertanda '?', atau 'all' untuk label nomor tetap 1=Bunga, 2=Daun, 3=Batang, 4=Akar",
               },
               operator: {
                 type: Type.STRING,
@@ -562,6 +569,7 @@ export const auditorAgentSchema: Schema = {
                       "shape",
                       "analog_clock",
                       "electric_circuit",
+                      "plant_parts",
                       "visual_arithmetic",
                       "bar_chart",
                       "counting_grid",
@@ -591,6 +599,10 @@ export const auditorAgentSchema: Schema = {
                     enum: ["all_closed", "s1_open", "s2_open", "main_open"],
                   },
                   showPowerState: { type: Type.BOOLEAN },
+                  highlightPart: {
+                    type: Type.STRING,
+                    enum: ["bunga", "daun", "batang", "akar", "all"],
+                  },
                   operator: { type: Type.STRING, enum: ["+", "-"] },
                   leftCount: { type: Type.INTEGER },
                   rightCount: { type: Type.INTEGER },
