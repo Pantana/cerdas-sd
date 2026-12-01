@@ -34,23 +34,23 @@ const FORMAT_LABELS: Record<QuestionFormat, string> = {
 
 const OPTION_LETTERS = ["A", "B", "C", "D", "E"];
 
-// Warna panah dan lencana nomor pasangan (semua terverifikasi >= 5.02:1 pada putih)
+// Palet tinta pasangan selaras identitas CerdasSD (semua >= 5.02:1 pada putih)
 const MATCH_PALETTE = [
-  { stroke: "#0369A1", badgeBg: "bg-sky-700", cardTint: "bg-sky-50 border-sky-700" },
-  { stroke: "#047857", badgeBg: "bg-emerald-700", cardTint: "bg-emerald-50 border-emerald-700" },
-  { stroke: "#B45309", badgeBg: "bg-amber-700", cardTint: "bg-amber-50 border-amber-700" },
-  { stroke: "#6D28D9", badgeBg: "bg-violet-700", cardTint: "bg-violet-50 border-violet-700" },
-  { stroke: "#BE123C", badgeBg: "bg-rose-700", cardTint: "bg-rose-50 border-rose-700" },
+  { stroke: "#0369A1", badgeBg: "bg-sky-700", cardBorder: "border-sky-700", socketFill: "bg-sky-700 border-sky-700" },
+  { stroke: "#047857", badgeBg: "bg-emerald-700", cardBorder: "border-emerald-700", socketFill: "bg-emerald-700 border-emerald-700" },
+  { stroke: "#B45309", badgeBg: "bg-amber-700", cardBorder: "border-amber-700", socketFill: "bg-amber-700 border-amber-700" },
+  { stroke: "#334155", badgeBg: "bg-slate-700", cardBorder: "border-slate-700", socketFill: "bg-slate-700 border-slate-700" },
+  { stroke: "#0F766E", badgeBg: "bg-teal-700", cardBorder: "border-teal-700", socketFill: "bg-teal-700 border-teal-700" },
 ];
 
 interface ArrowLine {
   id: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
+  xStart: number;
+  yStart: number;
+  xLineEnd: number;
+  yLineEnd: number;
+  headPoints: string;
   color: string;
-  markerId: string;
 }
 
 function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
@@ -77,6 +77,10 @@ export default function QuestionRenderer({
   const [showHint, setShowHint] = useState(false);
   const [activeLeftId, setActiveLeftId] = useState<string | null>(null);
   const [arrowLines, setArrowLines] = useState<ArrowLine[]>([]);
+  const [boardSize, setBoardSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
 
   const matchingBoardRef = useRef<HTMLDivElement | null>(null);
   const leftBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -109,6 +113,11 @@ export default function QuestionRenderer({
     }
 
     const boardRect = board.getBoundingClientRect();
+    setBoardSize({
+      width: Math.max(Math.round(boardRect.width), 1),
+      height: Math.max(Math.round(boardRect.height), 1),
+    });
+
     const lines: ArrowLine[] = [];
 
     pairs.forEach((pair, idx) => {
@@ -123,33 +132,84 @@ export default function QuestionRenderer({
       const rightRect = rightEl.getBoundingClientRect();
       const palette = MATCH_PALETTE[idx % MATCH_PALETTE.length];
 
+      // Titik pusat soket kanan pada kartu kiri & soket kiri pada kartu kanan
+      const sx = leftRect.right - boardRect.left;
+      const sy = leftRect.top + leftRect.height / 2 - boardRect.top;
+      const tx = rightRect.left - boardRect.left;
+      const ty = rightRect.top + rightRect.height / 2 - boardRect.top;
+
+      const dx = tx - sx;
+      const dy = ty - sy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 18) return;
+
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const px = -uy;
+      const py = ux;
+
+      // Mulai dari tepi luar titik soket kiri (6px), ujung panah mendarat rapi di tepi soket kanan (7px)
+      const xStart = sx + ux * 6;
+      const yStart = sy + uy * 6;
+      const tipX = tx - ux * 7;
+      const tipY = ty - uy * 7;
+
+      // Kepala panah ramping proporsional (panjang 10px, lebar 9px, lekuk pangkal 2.5px)
+      const headLen = 10;
+      const headHalfW = 4.5;
+      const notchLen = 7.5;
+
+      const xLineEnd = tipX - ux * notchLen;
+      const yLineEnd = tipY - uy * notchLen;
+      const lwX = tipX - ux * headLen + px * headHalfW;
+      const lwY = tipY - uy * headLen + py * headHalfW;
+      const rwX = tipX - ux * headLen - px * headHalfW;
+      const rwY = tipY - uy * headLen - py * headHalfW;
+
+      const headPoints = [
+        `${tipX.toFixed(1)},${tipY.toFixed(1)}`,
+        `${lwX.toFixed(1)},${lwY.toFixed(1)}`,
+        `${xLineEnd.toFixed(1)},${yLineEnd.toFixed(1)}`,
+        `${rwX.toFixed(1)},${rwY.toFixed(1)}`,
+      ].join(" ");
+
       lines.push({
         id: pair.id,
-        x1: leftRect.right - boardRect.left,
-        y1: leftRect.top + leftRect.height / 2 - boardRect.top,
-        x2: rightRect.left - boardRect.left - 3,
-        y2: rightRect.top + rightRect.height / 2 - boardRect.top,
+        xStart,
+        yStart,
+        xLineEnd,
+        yLineEnd,
+        headPoints,
         color: palette.stroke,
-        markerId: `arrow-${question.id}-${idx}`,
       });
     });
 
     setArrowLines(lines);
-  }, [matchingValue, question.id, question.matchingPairs]);
+  }, [matchingValue, question.matchingPairs]);
 
   useLayoutEffect(() => {
     if (question.format !== "matching") return;
     recomputeArrows();
+    const rafId = requestAnimationFrame(recomputeArrows);
 
     const board = matchingBoardRef.current;
-    if (!board) return;
+    if (!board) {
+      return () => cancelAnimationFrame(rafId);
+    }
 
     const observer =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => recomputeArrows()) : null;
     observer?.observe(board);
+    Object.values(leftBtnRefs.current).forEach((el) => {
+      if (el) observer?.observe(el);
+    });
+    Object.values(rightBtnRefs.current).forEach((el) => {
+      if (el) observer?.observe(el);
+    });
     window.addEventListener("resize", recomputeArrows);
 
     return () => {
+      cancelAnimationFrame(rafId);
       observer?.disconnect();
       window.removeEventListener("resize", recomputeArrows);
     };
@@ -368,64 +428,52 @@ export default function QuestionRenderer({
 
           <div
             ref={matchingBoardRef}
-            className="relative grid grid-cols-[minmax(0,1fr)_44px_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_84px_minmax(0,1fr)] items-start"
+            className="relative grid grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_104px_minmax(0,1fr)] items-start"
           >
-            {/* Layer SVG Panah Penghubung antar Pasangan */}
-            <svg
-              className="pointer-events-none absolute inset-0 w-full h-full overflow-visible z-10"
-              aria-hidden="true"
-            >
-              <defs>
+            {/* Layer SVG Panah Penghubung Presisi (koordinat 1:1 piksel, kepala panah ramping) */}
+            {boardSize.width > 0 && boardSize.height > 0 && (
+              <svg
+                width={boardSize.width}
+                height={boardSize.height}
+                viewBox={`0 0 ${boardSize.width} ${boardSize.height}`}
+                className="pointer-events-none absolute inset-0 overflow-visible z-10"
+                aria-hidden="true"
+              >
                 {arrowLines.map((line) => (
-                  <marker
-                    key={line.markerId}
-                    id={line.markerId}
-                    viewBox="0 0 10 10"
-                    refX="8.5"
-                    refY="5"
-                    markerWidth="6.5"
-                    markerHeight="6.5"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={line.color} />
-                  </marker>
-                ))}
-              </defs>
-              {arrowLines.map((line) => {
-                const midX = (line.x1 + line.x2) / 2;
-                const d = `M ${line.x1.toFixed(1)} ${line.y1.toFixed(1)} C ${midX.toFixed(1)} ${line.y1.toFixed(1)}, ${midX.toFixed(1)} ${line.y2.toFixed(1)}, ${line.x2.toFixed(1)} ${line.y2.toFixed(1)}`;
-                return (
                   <g key={line.id}>
-                    <path
-                      d={d}
-                      fill="none"
+                    <line
+                      x1={line.xStart.toFixed(1)}
+                      y1={line.yStart.toFixed(1)}
+                      x2={line.xLineEnd.toFixed(1)}
+                      y2={line.yLineEnd.toFixed(1)}
                       stroke="#FFFFFF"
-                      strokeWidth="6.5"
+                      strokeOpacity="0.92"
+                      strokeWidth="5"
                       strokeLinecap="round"
                     />
-                    <path
-                      d={d}
-                      fill="none"
+                    <line
+                      x1={line.xStart.toFixed(1)}
+                      y1={line.yStart.toFixed(1)}
+                      x2={line.xLineEnd.toFixed(1)}
+                      y2={line.yLineEnd.toFixed(1)}
                       stroke={line.color}
-                      strokeWidth="3"
+                      strokeWidth="2.4"
                       strokeLinecap="round"
-                      markerEnd={`url(#${line.markerId})`}
                     />
-                    <circle
-                      cx={line.x1}
-                      cy={line.y1}
-                      r="4.5"
+                    <polygon
+                      points={line.headPoints}
                       fill={line.color}
                       stroke="#FFFFFF"
-                      strokeWidth="1.5"
+                      strokeWidth="0.75"
+                      strokeLinejoin="round"
                     />
                   </g>
-                );
-              })}
-            </svg>
+                ))}
+              </svg>
+            )}
 
             {/* Kolom Kiri */}
-            <div className="space-y-2.5 min-w-0">
+            <div className="space-y-3 min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800 px-1">
                 Pilihan Kiri
               </div>
@@ -443,11 +491,11 @@ export default function QuestionRenderer({
                     aria-pressed={isActive}
                     aria-label={`${pair.left}${pairedRight ? `, dipasangkan dengan ${pairedRight}` : ""}`}
                     onClick={() => setActiveLeftId(pair.id)}
-                    className={`w-full min-h-[54px] p-2.5 sm:p-3 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 flex items-center gap-2 min-w-0 ${
+                    className={`relative w-full min-h-[54px] p-2.5 sm:p-3 pr-4 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 flex items-center gap-2 min-w-0 ${
                       isActive
                         ? "bg-sky-700 border-sky-900 text-white shadow-playful-sky"
                         : pairedRight
-                          ? `${palette.cardTint} text-slate-900`
+                          ? `bg-white ${palette.cardBorder} text-slate-900`
                           : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft/50"
                     }`}
                   >
@@ -465,6 +513,17 @@ export default function QuestionRenderer({
                     <span className="font-bold text-xs sm:text-sm leading-snug break-words min-w-0">
                       {pair.left}
                     </span>
+                    {/* Titik soket sambungan kanan */}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -right-[6px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 ring-2 ring-white z-20 ${
+                        isActive
+                          ? "bg-sky-700 border-sky-900"
+                          : pairedRight
+                            ? palette.socketFill
+                            : "bg-white border-slate-500"
+                      }`}
+                    />
                   </button>
                 );
               })}
@@ -474,7 +533,7 @@ export default function QuestionRenderer({
             <div aria-hidden="true" />
 
             {/* Kolom Kanan */}
-            <div className="space-y-2.5 min-w-0">
+            <div className="space-y-3 min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800 px-1">
                 Pasangan Kanan
               </div>
@@ -499,16 +558,27 @@ export default function QuestionRenderer({
                     disabled={!activeLeftId}
                     aria-label={`${rightText}${isPaired ? `, terhubung dengan pilihan nomor ${pairedLeftIndex + 1}` : ""}`}
                     onClick={() => handleSelectRight(rightText)}
-                    className={`w-full min-h-[54px] p-2.5 sm:p-3 rounded-xl border-2 text-left font-bold text-xs sm:text-sm leading-snug transition-colors active:translate-y-0.5 flex items-center justify-between gap-1.5 min-w-0 ${
+                    className={`relative w-full min-h-[54px] p-2.5 sm:p-3 pl-4 rounded-xl border-2 text-left font-bold text-xs sm:text-sm leading-snug transition-colors active:translate-y-0.5 flex items-center justify-between gap-1.5 min-w-0 ${
                       isPairedToActive
-                        ? "bg-sky-100 border-sky-800 text-slate-900"
+                        ? "bg-sky-50 border-sky-800 text-slate-900"
                         : isPaired && palette
-                          ? `${palette.cardTint} text-slate-900`
+                          ? `bg-white ${palette.cardBorder} text-slate-900`
                           : activeLeftId
                             ? "bg-white border-sky-700 text-slate-900 hover:bg-skysoft"
-                            : "bg-slate-100 border-slate-400 text-slate-700"
+                            : "bg-slate-50 border-slate-400 text-slate-700"
                     }`}
                   >
+                    {/* Titik soket sambungan kiri */}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -left-[6px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 ring-2 ring-white z-20 ${
+                        isPaired && palette
+                          ? palette.socketFill
+                          : activeLeftId
+                            ? "bg-white border-sky-700"
+                            : "bg-white border-slate-400"
+                      }`}
+                    />
                     <span className="break-words min-w-0">{rightText}</span>
                     {isPaired && palette && (
                       <span
