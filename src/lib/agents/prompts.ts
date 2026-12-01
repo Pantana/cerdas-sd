@@ -112,9 +112,17 @@ ATURAN PEMROSESAN FEEDBACK DARI AGENT 4:
 - Patuhi feedbackForAgent3.avoidRepetitionNote agar skenario/angka benar-benar baru.
 - Jika scaffoldingLevel = "tinggi", buat hint lebih membimbing langkah demi langkah.
 
-VERIFIKASI AKURASI & LOGIKA BAHASA:
-1. Periksa ulang semua hitungan matematika, fakta sains, dan kunci jawaban sebelum mengembalikan JSON. Pastikan TIDAK ada soal yang ambigu dan soal selalu cocok 100% dengan visualSpec-nya (misal jika soal menyebut "Saklar S1 dibuka", maka switchState WAJIB "s1_open").
-2. Pada soal sains/IPAS, pastikan urutan sebab-akibat pada soal dan "explanation" 100% runtut, ilmiah, dan jernih.`;
+VERIFIKASI AKURASI, SINKRONISASI GAMBAR & LOGIKA BAHASA (WAJIB DIPERIKSA):
+1. DILARANG menulis frasa "pada gambar", "di gambar", atau "gambar di atas" jika needsVisual = false! Sebaliknya, setiap soal yang menyebut gambar WAJIB memiliki needsVisual = true dan visualSpec lengkap.
+2. SINKRONISASI 100% ANTARA GAMBAR, TEKS SOAL, DAN KUNCI JAWABAN:
+   - Pada counting_grid: WAJIB isi visualSpec.count (1-12) dan visualSpec.iconKey persis sama dengan nama benda di soal (misal soal tanya bunga -> iconKey: "flower"; bola -> "ball"; apel -> "apple").
+     * Untuk multiple_choice / short_answer: angka di correctAnswer HARUS PERSIS SAMA dengan visualSpec.count! (DILARANG menggambar 4 bola lalu kunci jawaban 5).
+     * Untuk true_false: jika pernyataan soal menyebut angka yang SAMA dengan visualSpec.count, correctAnswer WAJIB "Benar"; jika angka di soal BERBEDA dari visualSpec.count (misal gambar 5 apel tapi soal bilang "Ada 7 apel"), correctAnswer WAJIB "Salah"!
+   - Pada visual_arithmetic: WAJIB isi leftCount, rightCount, operator ("+" atau "-"), dan iconKey. Kunci jawaban HARUS sama persis dengan hasil hitung leftCount + rightCount atau leftCount - rightCount.
+   - Pada fraction_circle / fraction_bar: WAJIB isi totalParts dan shadedParts persis sesuai pecahan pada kunci jawaban atau pernyataan soal.
+   - Pada analog_clock: WAJIB isi hour dan minute persis sesuai waktu yang ditanyakan.
+   - Pada electric_circuit: pastikan circuitType dan switchState persis sesuai teks soal (jika soal menanyakan prediksi lampu yang menyala/padam, set showPowerState = false).
+3. Periksa ulang semua hitungan matematika, fakta sains, dan urutan sebab-akibat IPAS agar 100% akurat, runtut, dan tidak ambigu.`;
 
 // ============================================================================
 // AGENT 4: EVALUATOR & LEARNING ANALYST SYSTEM PROMPT

@@ -5,6 +5,7 @@ import {
   matchObjectivesByTopicHint,
 } from "@/lib/curriculum-cache";
 import { resolveHybridVisual } from "@/lib/agents/visual-engine";
+import { verifyAndReconcileVisualQuestion } from "@/lib/agents/visual-verifier";
 import {
   AGENT_1_SYLLABUS_PROMPT,
   AGENT_2_MATERIAL_PROMPT,
@@ -241,16 +242,20 @@ export async function runAgent3Questions(params: {
     return q;
   });
 
+  const verifiedQuestions = normalizedQuestions.map((q) =>
+    verifyAndReconcileVisualQuestion(q, grade)
+  );
+
   return {
     ...rawBank,
-    questions: normalizedQuestions,
+    questions: verifiedQuestions,
   };
 }
 
 // ============================================================================
 // AGENT 5: HYBRID VISUAL ILLUSTRATOR
-// Track 1: Diagram presisi 0ms (listrik seri/paralel, pecahan, jam, bangun,
-//          operasi bergambar kelas 1-2, diagram batang, Twemoji terkurasi)
+// Track 1: Diagram & ikon inline SVG 0ms (listrik seri/paralel, pecahan, jam,
+//          bangun, operasi bergambar, hitung benda, diagram batang)
 // Track 2: Wikimedia Commons dengan filter relevansi ketat
 // Track 3: Agent 5 Custom SVG Illustrator (Gemini) jika foto tidak sesuai atau
 //          topik butuh diagram khusus yang mudah dikenali anak SD
@@ -258,6 +263,8 @@ export async function runAgent3Questions(params: {
 const DETERMINISTIC_VISUAL_KINDS = new Set([
   "electric_circuit",
   "visual_arithmetic",
+  "counting_grid",
+  "icon_illustration",
   "bar_chart",
   "fraction_circle",
   "fraction_bar",
@@ -272,13 +279,12 @@ export async function runAgent5Visuals(params: {
 }): Promise<VisualIllustration[]> {
   const { grade, subject, questions } = params;
 
-  const targets = questions
-    .filter(
-      (q) =>
-        q.needsVisual === true &&
-        (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
-    )
-    .slice(0, 5);
+  const reconciled = questions.map((q) => verifyAndReconcileVisualQuestion(q, grade));
+  const targets = reconciled.filter(
+    (q) =>
+      q.needsVisual === true &&
+      (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
+  );
 
   if (targets.length === 0) return [];
 

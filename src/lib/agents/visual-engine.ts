@@ -446,51 +446,227 @@ export function renderElectricCircuitSvg(spec: VisualSpec): string {
 }
 
 // ============================================================================
-// TRACK 1C: OPERASI HITUNG BERGAMBAR KELAS 1-2 (0ms, 100% INLINE SVG)
+// TRACK 1C: PUSTAKA IKON VEKTOR INLINE SVG (0ms, TANPA CDN EKSTERNAL)
+// Digunakan untuk visual_arithmetic dan counting_grid agar gambar tidak pernah
+// hilang/gagal muat di jaringan HP dan 100% langsung dikenali anak SD.
 // ============================================================================
+interface VectorItemInfo {
+  key: string;
+  label: string;
+  aliases: string[];
+}
+
+const INLINE_VECTOR_ITEMS: VectorItemInfo[] = [
+  { key: "apple", label: "apel", aliases: ["apple", "apples", "apel"] },
+  { key: "flower", label: "bunga", aliases: ["flower", "flowers", "bunga", "mawar", "melati", "tulip", "rose", "daisy"] },
+  { key: "sunflower", label: "bunga matahari", aliases: ["sunflower", "bunga matahari"] },
+  { key: "ball", label: "bola", aliases: ["ball", "balls", "soccer", "bola", "kelereng"] },
+  { key: "star", label: "bintang", aliases: ["star", "stars", "bintang"] },
+  { key: "pencil", label: "pensil", aliases: ["pencil", "pencils", "pensil"] },
+  { key: "book", label: "buku", aliases: ["book", "books", "buku"] },
+  { key: "fish", label: "ikan", aliases: ["fish", "ikan"] },
+  { key: "banana", label: "pisang", aliases: ["banana", "bananas", "pisang"] },
+  { key: "orange", label: "jeruk", aliases: ["orange", "oranges", "jeruk"] },
+  { key: "balloon", label: "balon", aliases: ["balloon", "balloons", "balon"] },
+  { key: "tree", label: "pohon", aliases: ["tree", "trees", "pohon"] },
+  { key: "leaf", label: "daun", aliases: ["leaf", "leaves", "daun"] },
+  { key: "butterfly", label: "kupu-kupu", aliases: ["butterfly", "butterflies", "kupu-kupu", "kupu"] },
+  { key: "cat", label: "kucing", aliases: ["cat", "cats", "kucing"] },
+  { key: "house", label: "rumah", aliases: ["house", "home", "rumah"] },
+  { key: "car", label: "mobil", aliases: ["car", "cars", "mobil"] },
+  { key: "cake", label: "kue", aliases: ["cake", "cupcake", "kue"] },
+  { key: "candy", label: "permen", aliases: ["candy", "candies", "permen"] },
+  { key: "heart", label: "hati", aliases: ["heart", "hearts", "hati"] },
+  { key: "sun", label: "matahari", aliases: ["sun", "matahari"] },
+];
+
+function resolveInlineVectorItem(iconKey?: string): VectorItemInfo | null {
+  const lower = iconKey?.toLowerCase().trim() ?? "";
+  if (!lower) return null;
+  for (const item of INLINE_VECTOR_ITEMS) {
+    if (item.aliases.some((alias) => lower === alias || lower.includes(alias))) {
+      return item;
+    }
+  }
+  return null;
+}
+
 function drawMiniVectorObject(iconKey: string, cx: number, cy: number): string {
-  const key = iconKey.toLowerCase();
-  if (key.includes("star") || key.includes("bintang")) {
-    return `<polygon points="${cx},${cy - 11} ${cx + 3.2},${cy - 3.5} ${cx + 11},${cy - 3} ${cx + 5},${cy + 2.2} ${cx + 6.8},${cy + 10} ${cx},${cy + 5.5} ${cx - 6.8},${cy + 10} ${cx - 5},${cy + 2.2} ${cx - 11},${cy - 3} ${cx - 3.2},${cy - 3.5}" fill="#FBBF24" stroke="#92400E" stroke-width="1.6" />`;
-  }
-  if (key.includes("ball") || key.includes("bola") || key.includes("kelereng")) {
+  const resolved = resolveInlineVectorItem(iconKey)?.key ?? "apple";
+
+  if (resolved === "sunflower") {
     return `<g>
-      <circle cx="${cx}" cy="${cy}" r="10.5" fill="#38BDF8" stroke="#0F172A" stroke-width="1.8" />
-      <path d="M${cx - 8} ${cy - 4} Q${cx} ${cy + 2} ${cx + 8} ${cy - 4}" fill="none" stroke="#FFFFFF" stroke-width="2" />
+      <circle cx="${cx}" cy="${cy - 8}" r="4.5" fill="#FACC15" stroke="#92400E" stroke-width="1" />
+      <circle cx="${cx + 7}" cy="${cy - 4}" r="4.5" fill="#FACC15" stroke="#92400E" stroke-width="1" />
+      <circle cx="${cx + 7}" cy="${cy + 4}" r="4.5" fill="#FACC15" stroke="#92400E" stroke-width="1" />
+      <circle cx="${cx}" cy="${cy + 8}" r="4.5" fill="#FACC15" stroke="#92400E" stroke-width="1" />
+      <circle cx="${cx - 7}" cy="${cy + 4}" r="4.5" fill="#FACC15" stroke="#92400E" stroke-width="1" />
+      <circle cx="${cx - 7}" cy="${cy - 4}" r="4.5" fill="#FACC15" stroke="#92400E" stroke-width="1" />
+      <circle cx="${cx}" cy="${cy}" r="5.5" fill="#78350F" stroke="#451A03" stroke-width="1.2" />
     </g>`;
   }
-  if (key.includes("pencil") || key.includes("pensil")) {
+  if (resolved === "flower") {
+    return `<g>
+      <line x1="${cx}" y1="${cy + 4}" x2="${cx}" y2="${cy + 14}" stroke="#15803D" stroke-width="2.2" stroke-linecap="round" />
+      <ellipse cx="${cx + 4}" cy="${cy + 11}" rx="3.8" ry="2" transform="rotate(-25 ${cx + 4} ${cy + 11})" fill="#22C55E" />
+      <circle cx="${cx}" cy="${cy - 7}" r="4.8" fill="#FB7185" stroke="#9F1239" stroke-width="1.1" />
+      <circle cx="${cx + 6.5}" cy="${cy - 2}" r="4.8" fill="#FB7185" stroke="#9F1239" stroke-width="1.1" />
+      <circle cx="${cx + 4}" cy="${cy + 5.5}" r="4.8" fill="#FB7185" stroke="#9F1239" stroke-width="1.1" />
+      <circle cx="${cx - 4}" cy="${cy + 5.5}" r="4.8" fill="#FB7185" stroke="#9F1239" stroke-width="1.1" />
+      <circle cx="${cx - 6.5}" cy="${cy - 2}" r="4.8" fill="#FB7185" stroke="#9F1239" stroke-width="1.1" />
+      <circle cx="${cx}" cy="${cy}" r="4.4" fill="#FBBF24" stroke="#92400E" stroke-width="1.2" />
+    </g>`;
+  }
+  if (resolved === "star") {
+    return `<polygon points="${cx},${cy - 11.5} ${cx + 3.4},${cy - 3.6} ${cx + 11.5},${cy - 3.2} ${cx + 5.2},${cy + 2.3} ${cx + 7.1},${cy + 10.5} ${cx},${cy + 5.8} ${cx - 7.1},${cy + 10.5} ${cx - 5.2},${cy + 2.3} ${cx - 11.5},${cy - 3.2} ${cx - 3.4},${cy - 3.6}" fill="#FBBF24" stroke="#92400E" stroke-width="1.6" />`;
+  }
+  if (resolved === "ball") {
+    return `<g>
+      <circle cx="${cx}" cy="${cy}" r="11" fill="#38BDF8" stroke="#0F172A" stroke-width="1.8" />
+      <path d="M${cx - 8.5} ${cy - 4} Q${cx} ${cy + 2} ${cx + 8.5} ${cy - 4}" fill="none" stroke="#FFFFFF" stroke-width="2.2" />
+      <path d="M${cx - 8.5} ${cy + 4} Q${cx} ${cy - 2} ${cx + 8.5} ${cy + 4}" fill="none" stroke="#FFFFFF" stroke-width="2.2" />
+    </g>`;
+  }
+  if (resolved === "pencil") {
     return `<g transform="rotate(-35 ${cx} ${cy})">
-      <rect x="${cx - 10}" y="${cy - 3.5}" width="15" height="7" rx="1" fill="#FBBF24" stroke="#1E293B" stroke-width="1.4" />
-      <polygon points="${cx + 5},${cy - 3.5} ${cx + 12},${cy} ${cx + 5},${cy + 3.5}" fill="#FDE68A" stroke="#1E293B" stroke-width="1.4" />
-      <rect x="${cx - 12}" y="${cy - 3.5}" width="3" height="7" fill="#FB7185" stroke="#1E293B" stroke-width="1.2" />
+      <rect x="${cx - 10}" y="${cy - 3.8}" width="15" height="7.6" rx="1" fill="#FBBF24" stroke="#1E293B" stroke-width="1.4" />
+      <polygon points="${cx + 5},${cy - 3.8} ${cx + 12.5},${cy} ${cx + 5},${cy + 3.8}" fill="#FDE68A" stroke="#1E293B" stroke-width="1.4" />
+      <rect x="${cx - 13}" y="${cy - 3.8}" width="3.5" height="7.6" fill="#FB7185" stroke="#1E293B" stroke-width="1.2" />
     </g>`;
   }
-  if (key.includes("fish") || key.includes("ikan")) {
+  if (resolved === "book") {
     return `<g>
-      <ellipse cx="${cx - 1}" cy="${cy}" rx="9.5" ry="6.5" fill="#38BDF8" stroke="#0F172A" stroke-width="1.6" />
-      <polygon points="${cx + 7},${cy} ${cx + 13},${cy - 5} ${cx + 13},${cy + 5}" fill="#0284C7" stroke="#0F172A" stroke-width="1.4" />
-      <circle cx="${cx - 5}" cy="${cy - 1.5}" r="1.5" fill="#0F172A" />
+      <rect x="${cx - 10}" y="${cy - 9}" width="20" height="18" rx="2.5" fill="#0284C7" stroke="#0F172A" stroke-width="1.6" />
+      <rect x="${cx - 7}" y="${cy - 6}" width="14" height="12" rx="1" fill="#E0F2FE" />
+      <line x1="${cx - 4}" y1="${cy - 2}" x2="${cx + 4}" y2="${cy - 2}" stroke="#0369A1" stroke-width="1.5" />
+      <line x1="${cx - 4}" y1="${cy + 2}" x2="${cx + 3}" y2="${cy + 2}" stroke="#0369A1" stroke-width="1.5" />
     </g>`;
   }
-  if (key.includes("flower") || key.includes("bunga")) {
+  if (resolved === "fish") {
     return `<g>
-      <circle cx="${cx}" cy="${cy - 6}" r="4.5" fill="#FB7185" />
-      <circle cx="${cx + 6}" cy="${cy}" r="4.5" fill="#FB7185" />
-      <circle cx="${cx}" cy="${cy + 6}" r="4.5" fill="#FB7185" />
-      <circle cx="${cx - 6}" cy="${cy}" r="4.5" fill="#FB7185" />
-      <circle cx="${cx}" cy="${cy}" r="4" fill="#FBBF24" stroke="#92400E" stroke-width="1.2" />
+      <ellipse cx="${cx - 1.5}" cy="${cy}" rx="9.5" ry="6.5" fill="#38BDF8" stroke="#0F172A" stroke-width="1.6" />
+      <polygon points="${cx + 6.5},${cy} ${cx + 13},${cy - 5.5} ${cx + 13},${cy + 5.5}" fill="#0284C7" stroke="#0F172A" stroke-width="1.4" />
+      <circle cx="${cx - 5.5}" cy="${cy - 1.5}" r="1.6" fill="#0F172A" />
     </g>`;
   }
-  if (key.includes("banana") || key.includes("pisang")) {
-    return `<path d="M${cx - 9} ${cy + 6} Q${cx + 1} ${cy + 8} ${cx + 9} ${cy - 7} Q${cx + 1} ${cy - 1} ${cx - 9} ${cy + 2} Z" fill="#FDE047" stroke="#92400E" stroke-width="1.6" />`;
+  if (resolved === "banana") {
+    return `<path d="M${cx - 10} ${cy + 6} Q${cx + 1} ${cy + 9} ${cx + 10} ${cy - 7} Q${cx + 1} ${cy - 1} ${cx - 10} ${cy + 2} Z" fill="#FDE047" stroke="#92400E" stroke-width="1.6" />`;
   }
-  // Default: apel merah dengan daun hijau (sangat mudah dikenali anak kelas 1)
+  if (resolved === "orange") {
+    return `<g>
+      <circle cx="${cx}" cy="${cy + 1.5}" r="10" fill="#FB923C" stroke="#9A3412" stroke-width="1.6" />
+      <ellipse cx="${cx + 3.5}" cy="${cy - 9}" rx="4.2" ry="2.2" transform="rotate(-18 ${cx + 3.5} ${cy - 9})" fill="#22C55E" stroke="#14532D" stroke-width="1.1" />
+    </g>`;
+  }
+  if (resolved === "balloon") {
+    return `<g>
+      <ellipse cx="${cx}" cy="${cy - 3}" rx="8.5" ry="10" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.5" />
+      <path d="M${cx} ${cy + 7} Q${cx + 3} ${cy + 11} ${cx - 1} ${cy + 15}" fill="none" stroke="#334155" stroke-width="1.6" />
+    </g>`;
+  }
+  if (resolved === "tree") {
+    return `<g>
+      <rect x="${cx - 3}" y="${cy + 3}" width="6" height="10" rx="1" fill="#92400E" stroke="#451A03" stroke-width="1.3" />
+      <circle cx="${cx}" cy="${cy - 4}" r="9" fill="#22C55E" stroke="#14532D" stroke-width="1.6" />
+    </g>`;
+  }
+  if (resolved === "leaf") {
+    return `<g>
+      <path d="M${cx - 9} ${cy + 7} Q${cx - 8} ${cy - 9} ${cx + 9} ${cy - 8} Q${cx + 8} ${cy + 8} ${cx - 9} ${cy + 7} Z" fill="#22C55E" stroke="#14532D" stroke-width="1.6" />
+      <line x1="${cx - 7}" y1="${cy + 5}" x2="${cx + 6}" y2="${cy - 5}" stroke="#14532D" stroke-width="1.4" />
+    </g>`;
+  }
+  if (resolved === "butterfly") {
+    return `<g>
+      <ellipse cx="${cx - 6}" cy="${cy - 3}" rx="5.5" ry="4.5" fill="#A78BFA" stroke="#4C1D95" stroke-width="1.3" />
+      <ellipse cx="${cx + 6}" cy="${cy - 3}" rx="5.5" ry="4.5" fill="#A78BFA" stroke="#4C1D95" stroke-width="1.3" />
+      <ellipse cx="${cx - 5}" cy="${cy + 4.5}" rx="4.2" ry="3.5" fill="#F472B6" stroke="#831843" stroke-width="1.2" />
+      <ellipse cx="${cx + 5}" cy="${cy + 4.5}" rx="4.2" ry="3.5" fill="#F472B6" stroke="#831843" stroke-width="1.2" />
+      <rect x="${cx - 1.5}" y="${cy - 6}" width="3" height="13" rx="1.5" fill="#1E293B" />
+    </g>`;
+  }
+  if (resolved === "cat") {
+    return `<g>
+      <polygon points="${cx - 8},${cy - 4} ${cx - 5},${cy - 12} ${cx - 1},${cy - 6}" fill="#FDBA74" stroke="#7C2D12" stroke-width="1.4" />
+      <polygon points="${cx + 8},${cy - 4} ${cx + 5},${cy - 12} ${cx + 1},${cy - 6}" fill="#FDBA74" stroke="#7C2D12" stroke-width="1.4" />
+      <circle cx="${cx}" cy="${cy + 1}" r="8.5" fill="#FDBA74" stroke="#7C2D12" stroke-width="1.5" />
+      <circle cx="${cx - 3}" cy="${cy}" r="1.4" fill="#0F172A" />
+      <circle cx="${cx + 3}" cy="${cy}" r="1.4" fill="#0F172A" />
+      <polygon points="${cx},${cy + 2} ${cx - 1.8},${cy + 4} ${cx + 1.8},${cy + 4}" fill="#FB7185" />
+    </g>`;
+  }
+  if (resolved === "house") {
+    return `<g>
+      <polygon points="${cx},${cy - 11} ${cx - 11},${cy - 1} ${cx + 11},${cy - 1}" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.5" />
+      <rect x="${cx - 8.5}" y="${cy - 1}" width="17" height="12" fill="#FEF3C7" stroke="#78350F" stroke-width="1.5" />
+      <rect x="${cx - 2.5}" y="${cy + 4}" width="5" height="7" fill="#92400E" />
+    </g>`;
+  }
+  if (resolved === "car") {
+    return `<g>
+      <rect x="${cx - 11}" y="${cy - 1}" width="22" height="8" rx="3" fill="#0284C7" stroke="#0F172A" stroke-width="1.5" />
+      <path d="M${cx - 6} ${cy - 1} L${cx - 4} ${cy - 7} L${cx + 4} ${cy - 7} L${cx + 7} ${cy - 1} Z" fill="#7DD3FC" stroke="#0F172A" stroke-width="1.4" />
+      <circle cx="${cx - 6}" cy="${cy + 7.5}" r="3.2" fill="#1E293B" />
+      <circle cx="${cx + 6}" cy="${cy + 7.5}" r="3.2" fill="#1E293B" />
+    </g>`;
+  }
+  if (resolved === "cake") {
+    return `<g>
+      <path d="M${cx - 8} ${cy + 1} L${cx - 6} ${cy + 10} L${cx + 6} ${cy + 10} L${cx + 8} ${cy + 1} Z" fill="#F59E0B" stroke="#78350F" stroke-width="1.4" />
+      <path d="M${cx - 9} ${cy + 1} Q${cx} ${cy - 10} ${cx + 9} ${cy + 1} Z" fill="#FBCFE8" stroke="#9D174D" stroke-width="1.4" />
+      <circle cx="${cx}" cy="${cy - 7}" r="2.5" fill="#EF4444" />
+    </g>`;
+  }
+  if (resolved === "candy") {
+    return `<g>
+      <polygon points="${cx - 12},${cy - 4} ${cx - 7},${cy} ${cx - 12},${cy + 4}" fill="#F472B6" stroke="#831843" stroke-width="1.2" />
+      <polygon points="${cx + 12},${cy - 4} ${cx + 7},${cy} ${cx + 12},${cy + 4}" fill="#F472B6" stroke="#831843" stroke-width="1.2" />
+      <ellipse cx="${cx}" cy="${cy}" rx="7.5" ry="5.5" fill="#FB7185" stroke="#831843" stroke-width="1.4" />
+    </g>`;
+  }
+  if (resolved === "heart") {
+    return `<path d="M${cx} ${cy + 10} C${cx - 12} ${cy + 2} ${cx - 12} ${cy - 8} ${cx - 5} ${cy - 8} C${cx - 2} ${cy - 8} ${cx} ${cy - 5} ${cx} ${cy - 4} C${cx} ${cy - 5} ${cx + 2} ${cy - 8} ${cx + 5} ${cy - 8} C${cx + 12} ${cy - 8} ${cx + 12} ${cy + 2} ${cx} ${cy + 10} Z" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.5" />`;
+  }
+  if (resolved === "sun") {
+    return `<g>
+      <circle cx="${cx}" cy="${cy}" r="7.5" fill="#FACC15" stroke="#B45309" stroke-width="1.6" />
+      <line x1="${cx}" y1="${cy - 12}" x2="${cx}" y2="${cy - 9.5}" stroke="#D97706" stroke-width="2" stroke-linecap="round" />
+      <line x1="${cx}" y1="${cy + 9.5}" x2="${cx}" y2="${cy + 12}" stroke="#D97706" stroke-width="2" stroke-linecap="round" />
+      <line x1="${cx - 12}" y1="${cy}" x2="${cx - 9.5}" y2="${cy}" stroke="#D97706" stroke-width="2" stroke-linecap="round" />
+      <line x1="${cx + 9.5}" y1="${cy}" x2="${cx + 12}" y2="${cy}" stroke="#D97706" stroke-width="2" stroke-linecap="round" />
+    </g>`;
+  }
+
+  // Default: apel merah dengan daun hijau
   return `<g>
     <circle cx="${cx}" cy="${cy + 2}" r="9.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.6" />
-    <line x1="${cx}" y1="${cy - 7}" x2="${cx}" y2="${cy - 11}" stroke="#78350F" stroke-width="2" stroke-linecap="round" />
+    <line x1="${cx}" y1="${cy - 7}" x2="${cx}" y2="${cy - 11.5}" stroke="#78350F" stroke-width="2" stroke-linecap="round" />
     <ellipse cx="${cx + 4.5}" cy="${cy - 9}" rx="4" ry="2.2" transform="rotate(-20 ${cx + 4.5} ${cy - 9})" fill="#22C55E" stroke="#14532D" stroke-width="1.1" />
   </g>`;
+}
+
+export function renderCountingGridSvg(iconKey: string, countRaw: number): string {
+  const count = Math.min(Math.max(Math.round(countRaw), 1), 12);
+  const rows = count <= 5 ? 1 : count <= 10 ? 2 : 3;
+  const perRow = Math.ceil(count / rows);
+  const items: string[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const row = Math.floor(i / perRow);
+    const col = i % perRow;
+    const rowCount = row === rows - 1 ? count - row * perRow : perRow;
+    const spacingX = rowCount >= 6 ? 42 : rowCount === 5 ? 48 : 54;
+    const startX = 160 - ((rowCount - 1) * spacingX) / 2;
+    const spacingY = rows === 3 ? 46 : 56;
+    const startY = 92 - ((rows - 1) * spacingY) / 2;
+    items.push(drawMiniVectorObject(iconKey, startX + col * spacingX, startY + row * spacingY));
+  }
+
+  return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="6" width="308" height="168" rx="14" fill="#FFF7D6" stroke="#F59E0B" stroke-width="2" />
+    <rect x="18" y="20" width="284" height="140" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" />
+    ${items.join("")}
+  </svg>`;
 }
 
 export function renderVisualArithmeticSvg(spec: VisualSpec): string {
@@ -961,11 +1137,25 @@ export async function resolveHybridVisual(
     }
   }
 
-  // 2. Track Ikon Terkurasi Twemoji (hanya jika iconKey benar-benar cocok, tanpa tebak acak dari teks soal)
-  if (spec?.kind === "counting_grid") {
+  // 2. Track Hitung Benda Inline SVG (0ms, anti gagal jaringan) -> fallback Twemoji hanya jika objek di luar pustaka inline
+  if (spec?.kind === "counting_grid" && typeof spec.count === "number" && spec.count >= 1) {
+    const count = Math.min(Math.max(Math.round(spec.count), 1), 12);
+    const inlineItem = resolveInlineVectorItem(spec.iconKey || question.visualPrompt || question.prompt);
+    if (inlineItem) {
+      const svg = sanitizeInlineSvg(renderCountingGridSvg(inlineItem.key, count));
+      if (svg) {
+        return {
+          questionId: question.id,
+          sourceType: "geometry_svg",
+          svgCode: svg,
+          altText: `Gambar ${inlineItem.label} berjajar untuk dihitung`,
+          caption: spec.caption?.trim() || `Hitung jumlah gambar ${inlineItem.label} di atas!`,
+        };
+      }
+    }
+
     const icon = matchCuratedIconExact(spec.iconKey);
     if (icon) {
-      const count = Math.min(Math.max(Math.round(spec.count ?? 4), 1), 12);
       return {
         questionId: question.id,
         sourceType: "twemoji_grid",
@@ -978,6 +1168,19 @@ export async function resolveHybridVisual(
   }
 
   if (spec?.kind === "icon_illustration") {
+    const inlineItem = resolveInlineVectorItem(spec.iconKey);
+    if (inlineItem) {
+      const svg = sanitizeInlineSvg(renderCountingGridSvg(inlineItem.key, 1));
+      if (svg) {
+        return {
+          questionId: question.id,
+          sourceType: "geometry_svg",
+          svgCode: svg,
+          altText: `Ilustrasi ${inlineItem.label}`,
+          caption: defaultCaption,
+        };
+      }
+    }
     const icon = matchCuratedIconExact(spec.iconKey);
     if (icon) {
       return {
