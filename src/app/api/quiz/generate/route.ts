@@ -45,7 +45,8 @@ export async function POST(request: Request) {
         subject,
         sessionNumber,
         body.previousFeedback,
-        body.selectedTpCodes
+        body.selectedTpCodes,
+        body.topicHint
       );
       return NextResponse.json(demoPayload, { status: 200 });
     }

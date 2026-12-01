@@ -4,7 +4,6 @@ import React from "react";
 import {
   BookOpen,
   Calculator,
-  Check,
   FlaskConical,
   Globe,
   Play,
@@ -17,13 +16,10 @@ interface SetupScreenProps {
   grade: GradeLevel;
   subject: SubjectName;
   topicHint: string;
-  selectedTpCodes: string[];
   questionCount: number;
   onChangeGrade: (grade: GradeLevel) => void;
   onChangeSubject: (subject: SubjectName) => void;
   onChangeTopicHint: (topic: string) => void;
-  onToggleTpCode: (code: string) => void;
-  onClearTpCodes: () => void;
   onChangeQuestionCount: (count: number) => void;
   onStart: (forceDemo?: boolean) => void;
 }
@@ -45,17 +41,17 @@ const SUBJECTS: {
   {
     name: "Matematika",
     icon: Calculator,
-    sampleTopics: "Pecahan, KPK/FPB, keliling & luas, waktu, rata-rata",
+    sampleTopics: "Bilangan, pecahan, keliling & luas, waktu, data",
   },
   {
     name: "Bahasa Indonesia",
     icon: BookOpen,
-    sampleTopics: "Ide pokok, kalimat efektif, majas, fakta vs opini, EYD",
+    sampleTopics: "Cerita pendek, ide pokok, kalimat efektif, EYD",
   },
   {
     name: "IPAS",
     icon: FlaskConical,
-    sampleTopics: "Fotosintesis, metamorfosis, wujud zat, gaya, tata surya",
+    sampleTopics: "Tumbuhan, metamorfosis, wujud zat, gaya, tata surya",
   },
   {
     name: "Pendidikan Pancasila",
@@ -73,23 +69,22 @@ export default function SetupScreen({
   grade,
   subject,
   topicHint,
-  selectedTpCodes,
   questionCount,
   onChangeGrade,
   onChangeSubject,
   onChangeTopicHint,
-  onToggleTpCode,
-  onClearTpCodes,
   onChangeQuestionCount,
   onStart,
 }: SetupScreenProps) {
-  const activeSubjectInfo = SUBJECTS.find((s) => s.name === subject);
   const availableObjectives = getAvailableObjectives(grade, subject);
-  const selectedSet = new Set(selectedTpCodes);
   const phaseLabel = grade <= 2 ? "Fase A" : grade <= 4 ? "Fase B" : "Fase C";
+  const gradeSampleTopics = availableObjectives
+    .slice(0, 3)
+    .map((tp) => tp.subtopic)
+    .join(", ");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <section className="rounded-2xl bg-skysoft border-2 border-sky-200 p-5 sm:p-7">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-2">
@@ -97,9 +92,8 @@ export default function SetupScreen({
               Latihan Ulangan SD Kelas 1 sampai 6
             </h1>
             <p className="text-sm sm:text-base text-slate-800 max-w-2xl">
-              Sesuai Kurikulum Merdeka. Pilih kelas, mata pelajaran, dan Tujuan Pembelajaran (TP)
-              spesifik agar materi dan soal lebih terarah, dengan penilaian jawaban yang fleksibel
-              (angka maupun kata bilangan seperti &quot;5&quot; dan &quot;lima&quot;).
+              Sesuai Kurikulum Merdeka. Tujuan Pembelajaran (TP) dipilih otomatis mengikuti kelas
+              dan mata pelajaran, atau tulis topik spesifik pada catatan tambahan.
             </p>
           </div>
           <div className="hidden sm:flex flex-col items-center justify-center rounded-xl bg-white px-5 py-3 border-2 border-sky-200 text-center shrink-0">
@@ -117,18 +111,18 @@ export default function SetupScreen({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <section className="lg:col-span-5 card-soft p-5 space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-lg font-bold text-slate-900">
               1. Pilih Kelasmu
             </h2>
-            <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+            <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-300">
               SD Kelas 1-6
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-3 gap-2.5">
             {GRADES.map((g) => {
               const selected = grade === g.value;
               return (
@@ -140,10 +134,10 @@ export default function SetupScreen({
                   className={`btn-touch flex flex-col items-center justify-center p-3 border-2 text-center ${
                     selected
                       ? "bg-sky-700 border-sky-800 text-white shadow-playful-sky"
-                      : "bg-white border-slate-300 text-slate-900 hover:border-sky-600 hover:bg-skysoft"
+                      : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft"
                   }`}
                 >
-                  <span className="font-display text-lg font-bold leading-none">
+                  <span className="font-display text-base sm:text-lg font-bold leading-none">
                     Kelas {g.value}
                   </span>
                   <span
@@ -158,9 +152,9 @@ export default function SetupScreen({
             })}
           </div>
 
-          <div className="pt-3 border-t border-slate-200 space-y-2.5">
+          <div className="pt-4 border-t border-slate-200 space-y-2.5">
             <p className="text-sm font-bold text-slate-900">Jumlah Soal Latihan</p>
-            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-2.5">
               {[4, 5, 6, 8, 10].map((count) => {
                 const selected = questionCount === count;
                 return (
@@ -169,10 +163,10 @@ export default function SetupScreen({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => onChangeQuestionCount(count)}
-                    className={`min-h-[44px] rounded-xl border-2 text-sm font-bold transition-colors ${
+                    className={`min-h-[44px] rounded-xl border-2 text-sm font-bold transition-colors active:translate-y-0.5 ${
                       selected
                         ? "bg-emerald-700 border-emerald-800 text-white"
-                        : "bg-slate-50 border-slate-300 text-slate-900 hover:bg-mintsoft hover:border-emerald-600"
+                        : "bg-slate-50 border-slate-500 text-slate-900 hover:bg-mintsoft hover:border-emerald-700"
                     }`}
                   >
                     {count} Soal
@@ -183,10 +177,15 @@ export default function SetupScreen({
           </div>
         </section>
 
-        <section className="lg:col-span-7 card-soft p-5 space-y-4">
-          <h2 className="font-display text-lg font-bold text-slate-900">
-            2. Pilih Mata Pelajaran
-          </h2>
+        <section className="lg:col-span-7 card-soft p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              2. Pilih Mata Pelajaran
+            </h2>
+            <span className="text-xs font-bold text-sky-800 bg-skysoft px-2.5 py-1 rounded-md border border-sky-200">
+              TP Otomatis ({availableObjectives.length} topik {phaseLabel})
+            </span>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {SUBJECTS.map((item) => {
@@ -198,10 +197,10 @@ export default function SetupScreen({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onChangeSubject(item.name)}
-                  className={`min-h-[58px] flex items-center gap-3 p-3.5 rounded-xl border-2 text-left transition-colors ${
+                  className={`min-h-[58px] flex items-center gap-3 p-3.5 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
                     selected
                       ? "bg-slate-900 border-slate-900 text-white"
-                      : "bg-white border-slate-300 text-slate-900 hover:border-sky-600 hover:bg-skysoft/60"
+                      : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft/60"
                   }`}
                 >
                   <span
@@ -231,129 +230,57 @@ export default function SetupScreen({
           </div>
 
           <div className="pt-1 space-y-1.5">
-            <label
-              htmlFor="topic-hint"
-              className="block text-sm font-bold text-slate-900"
-            >
-              Catatan Topik Tambahan (Opsional, kosongkan jika sudah memilih TP di bawah)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="topic-hint"
+                className="block text-sm font-bold text-slate-900"
+              >
+                Catatan Topik Tambahan (Opsional)
+              </label>
+              {topicHint.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChangeTopicHint("")}
+                  className="min-h-[44px] px-3 rounded-lg text-xs font-bold text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-500 active:translate-y-0.5"
+                >
+                  Hapus Topik
+                </button>
+              )}
+            </div>
+            <p id="topic-hint-help" className="text-xs sm:text-sm text-slate-700">
+              TP dipilih otomatis sesuai kelas dan mata pelajaran. Isi kolom ini jika ingin
+              latihan lebih spesifik ke topik tertentu.
+            </p>
             <input
               id="topic-hint"
               type="text"
+              aria-describedby="topic-hint-help"
               value={topicHint}
               onChange={(e) => onChangeTopicHint(e.target.value)}
-              placeholder={`Contoh: ${activeSubjectInfo?.sampleTopics || "Pecahan sederhana"}`}
-              className="w-full min-h-[48px] px-4 rounded-xl border-2 border-slate-300 bg-white text-sm sm:text-base text-slate-900 placeholder:text-slate-600 focus:border-sky-700"
+              placeholder={`Contoh: ${gradeSampleTopics || "Pecahan sederhana"}`}
+              className="w-full min-h-[48px] px-4 rounded-xl border-2 border-slate-500 bg-white text-sm sm:text-base text-slate-900 placeholder:text-slate-600 focus:border-sky-700"
             />
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={() => onStart(false)}
+              className="btn-touch flex-1 flex items-center justify-center gap-2 bg-sky-700 hover:bg-sky-800 text-white px-6 py-3.5 text-base shadow-playful-sky"
+            >
+              <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+              Mulai Belajar &amp; Latihan
+            </button>
+            <button
+              type="button"
+              onClick={() => onStart(true)}
+              className="btn-touch sm:w-auto flex items-center justify-center gap-2 bg-sunny hover:bg-amber-200 text-slate-900 border-2 border-amber-700 px-5 py-3 text-sm"
+            >
+              Buka Contoh Instan
+            </button>
           </div>
         </section>
       </div>
-
-      <section className="card-soft p-5 space-y-4" aria-labelledby="judul-pilihan-tp">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h2 id="judul-pilihan-tp" className="font-display text-lg font-bold text-slate-900">
-              3. Pilih Tujuan Pembelajaran (TP) Spesifik: {subject} ({phaseLabel})
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-700 mt-0.5">
-              Pilih 1 atau lebih TP agar soal fokus pada materi tertentu, atau biarkan kosong untuk
-              latihan campuran semua TP ({availableObjectives.length} TP tersedia).
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-900 border border-slate-300">
-              {selectedTpCodes.length > 0
-                ? `${selectedTpCodes.length} TP dipilih`
-                : "Semua TP (Campuran)"}
-            </span>
-            {selectedTpCodes.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearTpCodes}
-                className="min-h-[44px] px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-900"
-              >
-                Reset Pilihan
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {availableObjectives.map((tp) => {
-            const selected = selectedSet.has(tp.code);
-            return (
-              <button
-                key={tp.code}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => onToggleTpCode(tp.code)}
-                className={`min-h-[64px] flex items-start gap-3 p-3.5 rounded-xl border-2 text-left transition-colors ${
-                  selected
-                    ? "bg-sky-700 border-sky-800 text-white"
-                    : "bg-white border-slate-300 text-slate-900 hover:border-sky-600 hover:bg-skysoft/60"
-                }`}
-              >
-                <span
-                  className={`mt-0.5 w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 ${
-                    selected
-                      ? "bg-white border-white text-sky-800"
-                      : "bg-slate-50 border-slate-400 text-transparent"
-                  }`}
-                  aria-hidden="true"
-                >
-                  <Check className="w-4 h-4 stroke-[3]" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`text-xs font-extrabold px-2 py-0.5 rounded ${
-                        selected
-                          ? "bg-sky-900 text-sky-100"
-                          : "bg-skysoft text-sky-900 border border-sky-200"
-                      }`}
-                    >
-                      {tp.code}
-                    </span>
-                    <span className="font-bold text-sm">{tp.subtopic}</span>
-                    <span
-                      className={`text-xs font-semibold ${
-                        selected ? "text-sky-100" : "text-slate-600"
-                      }`}
-                    >
-                      ({tp.cognitiveLevel})
-                    </span>
-                  </div>
-                  <p
-                    className={`text-xs sm:text-sm mt-1 leading-snug ${
-                      selected ? "text-sky-50" : "text-slate-700"
-                    }`}
-                  >
-                    {tp.description}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="pt-2 flex flex-col sm:flex-row gap-3">
-          <button
-            type="button"
-            onClick={() => onStart(false)}
-            className="btn-touch flex-1 flex items-center justify-center gap-2 bg-sky-700 hover:bg-sky-800 text-white px-6 py-3.5 text-base shadow-playful-sky"
-          >
-            <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-            Mulai Belajar &amp; Latihan
-          </button>
-          <button
-            type="button"
-            onClick={() => onStart(true)}
-            className="btn-touch sm:w-auto flex items-center justify-center gap-2 bg-sunny hover:bg-amber-200 text-slate-900 border-2 border-amber-400 px-5 py-3 text-sm"
-          >
-            Buka Contoh Instan
-          </button>
-        </div>
-      </section>
     </div>
   );
 }

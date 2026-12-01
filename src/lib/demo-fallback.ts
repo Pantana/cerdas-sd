@@ -1,5 +1,5 @@
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
-import { getCachedSyllabus } from "@/lib/curriculum-cache";
+import { getCachedSyllabus, matchObjectivesByTopicHint } from "@/lib/curriculum-cache";
 import type {
   AdaptiveFeedbackBundle,
   CurriculumPhase,
@@ -62,13 +62,20 @@ export function buildDemoQuizSession(
   subject: SubjectName,
   sessionNumber: number,
   previousFeedback?: AdaptiveFeedbackBundle,
-  selectedTpCodes?: string[]
+  selectedTpCodes?: string[],
+  topicHint?: string
 ): QuizSessionPayload {
   const mode = previousFeedback?.feedbackForAgent2.mode ?? "normal";
   const isLowerGrade = grade <= 2;
+  const matchedHintCodes =
+    (!selectedTpCodes || selectedTpCodes.length === 0) && topicHint?.trim()
+      ? matchObjectivesByTopicHint(grade, subject, topicHint).map((tp) => tp.code)
+      : [];
+  const effectiveTpCodes =
+    selectedTpCodes && selectedTpCodes.length > 0 ? selectedTpCodes : matchedHintCodes;
   const cachedSyllabus =
-    selectedTpCodes && selectedTpCodes.length > 0
-      ? getCachedSyllabus(grade, subject, selectedTpCodes)
+    effectiveTpCodes.length > 0
+      ? getCachedSyllabus(grade, subject, effectiveTpCodes)
       : null;
 
   const adaptiveLabel =

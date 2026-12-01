@@ -1,5 +1,9 @@
 import { runStructuredAgent } from "@/lib/gemini";
-import { getCachedSyllabus } from "@/lib/curriculum-cache";
+import {
+  getAvailableObjectives,
+  getCachedSyllabus,
+  matchObjectivesByTopicHint,
+} from "@/lib/curriculum-cache";
 import { resolveHybridVisual } from "@/lib/agents/visual-engine";
 import {
   AGENT_1_SYLLABUS_PROMPT,
@@ -53,6 +57,13 @@ export async function runAgent1Syllabus(params: {
   const cognitiveProfile = getGradeCognitiveProfile(grade);
   const selectedPreset =
     cleanTpCodes.length > 0 ? getCachedSyllabus(grade, subject, cleanTpCodes) : null;
+  const matchedByHint =
+    cleanTpCodes.length === 0 && topicHint?.trim()
+      ? matchObjectivesByTopicHint(grade, subject, topicHint)
+      : [];
+  const referenceObjectives =
+    selectedPreset?.learningObjectives ??
+    (matchedByHint.length > 0 ? matchedByHint : getAvailableObjectives(grade, subject));
 
   const agent1Prompt = JSON.stringify({
     grade,
@@ -61,7 +72,9 @@ export async function runAgent1Syllabus(params: {
       topicHint?.trim() ||
       selectedPreset?.mainTopic ||
       "Topik inti semester berjalan yang paling relevan",
-    selectedLearningObjectives: selectedPreset?.learningObjectives ?? null,
+    selectedLearningObjectives:
+      selectedPreset?.learningObjectives ?? (matchedByHint.length > 0 ? matchedByHint : null),
+    phaseReferenceObjectives: referenceObjectives,
     sessionNumber,
     cognitiveProfile,
     adaptiveContextFromAgent4: previousFeedback

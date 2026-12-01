@@ -246,6 +246,57 @@ export function getAvailableObjectives(
   return CURRICULUM_PRESETS[subject][phaseKey].objectives;
 }
 
+const TOPIC_STOP_WORDS = new Set([
+  "dan",
+  "atau",
+  "yang",
+  "untuk",
+  "pada",
+  "dengan",
+  "dalam",
+  "dari",
+  "tentang",
+  "soal",
+  "materi",
+  "topik",
+  "kelas",
+  "the",
+  "and",
+  "for",
+]);
+
+export function matchObjectivesByTopicHint(
+  grade: GradeLevel,
+  subject: SubjectName,
+  topicHint?: string
+): LearningObjective[] {
+  const raw = topicHint?.trim().toLowerCase() ?? "";
+  if (!raw) return [];
+
+  const tokens = raw
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length >= 3 && !TOPIC_STOP_WORDS.has(token));
+
+  if (tokens.length === 0) return [];
+
+  const objectives = getAvailableObjectives(grade, subject);
+  const scored = objectives
+    .map((objective) => {
+      const haystack = `${objective.code} ${objective.subtopic} ${objective.description}`.toLowerCase();
+      let score = 0;
+      if (haystack.includes(raw)) score += 3;
+      for (const token of tokens) {
+        if (haystack.includes(token)) score += 1;
+      }
+      return { objective, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  return scored.slice(0, 3).map((entry) => entry.objective);
+}
+
 /**
  * Fast Local Syllabus Retriever (Agent 1 Cache):
  * Menghilangkan panggilan jaringan penuh ke Gemini saat memakai daftar TP standar atau TP terpilih,
