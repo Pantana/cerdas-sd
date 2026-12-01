@@ -74,9 +74,18 @@ export type VisualKind =
   | "fraction_bar"
   | "shape"
   | "analog_clock"
+  | "electric_circuit"
+  | "visual_arithmetic"
+  | "bar_chart"
   | "counting_grid"
   | "icon_illustration"
-  | "wikimedia_photo";
+  | "wikimedia_photo"
+  | "custom_svg";
+
+export interface ChartDataItem {
+  label: string;
+  value: number;
+}
 
 export interface VisualSpec {
   kind: VisualKind;
@@ -91,7 +100,19 @@ export interface VisualSpec {
   // analog_clock
   hour?: number;
   minute?: number;
-  // counting_grid / icon_illustration
+  // electric_circuit
+  circuitType?: "series" | "parallel" | "mixed";
+  bulbCount?: number;
+  switchState?: "all_closed" | "s1_open" | "s2_open" | "main_open";
+  showPowerState?: boolean;
+  // visual_arithmetic
+  operator?: "+" | "-";
+  leftCount?: number;
+  rightCount?: number;
+  // bar_chart
+  chartTitle?: string;
+  chartItems?: ChartDataItem[];
+  // counting_grid / icon_illustration / visual_arithmetic
   iconKey?: string;
   count?: number;
   // wikimedia_photo
@@ -130,7 +151,7 @@ export interface QuestionBankOutput {
 // ============================================================================
 export interface VisualIllustration {
   questionId: string;
-  sourceType: "geometry_svg" | "twemoji_icon" | "twemoji_grid" | "wikimedia_photo";
+  sourceType: "geometry_svg" | "custom_svg" | "twemoji_icon" | "twemoji_grid" | "wikimedia_photo";
   svgCode?: string;
   imageUrl?: string;
   gridCount?: number;

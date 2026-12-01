@@ -159,9 +159,14 @@ export async function runAgent3Questions(params: {
     feedbackFromAgent4: previousFeedback?.feedbackForAgent3 ?? null,
   });
 
+  const formatInstruction =
+    grade === 1
+      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 SD (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Untuk Matematika Kelas 1, gunakan soal bergambar konkret (visual_arithmetic, counting_grid, shape) agar anak mudah berhitung tanpa membaca panjang. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata).`
+      : `Buat tepat ${clampedCount} soal interaktif yang luwes dan alami sesuai kecocokan topik, profil kelas, dan feedback Agent 4 (3-4 format alami; JANGAN memaksakan story_problem pada topik visual/diagram seperti rangkaian listrik, bangun datar, sudut, atau pecahan, melainkan jadikan soal bergambar dengan visualSpec yang akurat). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.`;
+
   const rawBank = await runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,
-    userPrompt: `Buat tepat ${clampedCount} soal interaktif yang bervariasi (minimal 4 format berbeda) sesuai profil kelas dan feedback Agent 4. PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong:\n${agent3Prompt}`,
+    userPrompt: `${formatInstruction}\n${agent3Prompt}`,
     responseSchema: questionGeneratorSchema,
     temperature: 0.55,
     timeoutMs: clampedCount >= 8 ? 38_000 : 28_000,
@@ -243,16 +248,29 @@ export async function runAgent3Questions(params: {
 }
 
 // ============================================================================
-// AGENT 5: HYBRID VISUAL ILLUSTRATOR (GEOMETRI SVG + TWEMOJI + WIKIMEDIA)
-// Dipicu HANYA untuk soal dengan needsVisual === true.
-// Tanpa panggilan LLM tambahan sehingga instan, akurat, dan mudah dikenali anak.
+// AGENT 5: HYBRID VISUAL ILLUSTRATOR
+// Track 1: Diagram presisi 0ms (listrik seri/paralel, pecahan, jam, bangun,
+//          operasi bergambar kelas 1-2, diagram batang, Twemoji terkurasi)
+// Track 2: Wikimedia Commons dengan filter relevansi ketat
+// Track 3: Agent 5 Custom SVG Illustrator (Gemini) jika foto tidak sesuai atau
+//          topik butuh diagram khusus yang mudah dikenali anak SD
 // ============================================================================
+const DETERMINISTIC_VISUAL_KINDS = new Set([
+  "electric_circuit",
+  "visual_arithmetic",
+  "bar_chart",
+  "fraction_circle",
+  "fraction_bar",
+  "shape",
+  "analog_clock",
+]);
+
 export async function runAgent5Visuals(params: {
   grade: GradeLevel;
   subject: SubjectName;
   questions: GeneratedQuestion[];
 }): Promise<VisualIllustration[]> {
-  const { questions } = params;
+  const { grade, subject, questions } = params;
 
   const targets = questions
     .filter(
@@ -260,12 +278,25 @@ export async function runAgent5Visuals(params: {
         q.needsVisual === true &&
         (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
     )
-    .slice(0, 3);
+    .slice(0, 5);
 
   if (targets.length === 0) return [];
 
+  let customSvgBudget = 3;
   const visualResults = await Promise.allSettled(
-    targets.map((q) => resolveHybridVisual(q))
+    targets.map((q) => {
+      const kind = q.visualSpec?.kind;
+      const isDeterministic = kind ? DETERMINISTIC_VISUAL_KINDS.has(kind) : false;
+      const allowCustomSvgFallback = isDeterministic ? true : customSvgBudget > 0;
+      if (!isDeterministic && customSvgBudget > 0) {
+        customSvgBudget -= 1;
+      }
+      return resolveHybridVisual(q, {
+        grade,
+        subject,
+        allowCustomSvgFallback,
+      });
+    })
   );
 
   const visuals: VisualIllustration[] = [];

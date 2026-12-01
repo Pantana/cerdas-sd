@@ -1,5 +1,9 @@
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
 import { getCachedSyllabus, matchObjectivesByTopicHint } from "@/lib/curriculum-cache";
+import {
+  renderElectricCircuitSvg,
+  renderVisualArithmeticSvg,
+} from "@/lib/agents/visual-engine";
 import type {
   AdaptiveFeedbackBundle,
   CurriculumPhase,
@@ -157,11 +161,11 @@ export function buildDemoQuizSession(
           competencyCode: `SD${grade}-01`,
           competencyName: "Membilang Benda",
           difficulty: "mudah",
-          prompt: "Lihat gambar di atas! Ada berapa buah apel di keranjang Ibu?",
+          prompt: "Ada berapa apel di gambar?",
           options: ["3 apel", "4 apel", "5 apel"],
           correctAnswer: "4 apel",
-          hint: "Coba hitung apel merah dari kiri ke kanan satu per satu.",
-          explanation: "Di gambar ada 4 buah apel merah yang berjejer rapi.",
+          hint: "Hitung apel merah satu per satu.",
+          explanation: "Di gambar ada 4 buah apel merah.",
           needsVisual: true,
           visualPrompt: "4 apel merah ramah anak",
           illustration: {
@@ -169,7 +173,7 @@ export function buildDemoQuizSession(
             sourceType: "geometry_svg",
             svgCode: APPLES_SVG,
             altText: "Gambar empat apel merah",
-            caption: "Ayo hitung jumlah apel merah pada gambar!",
+            caption: "Hitung jumlah apel di atas!",
           },
         },
         {
@@ -178,10 +182,10 @@ export function buildDemoQuizSession(
           competencyCode: `SD${grade}-02`,
           competencyName: "Penjumlahan Dasar",
           difficulty: "mudah",
-          prompt: "5 ditambah 3 hasilnya adalah 8. Apakah pernyataan ini benar?",
+          prompt: "5 + 3 = 8. Benar atau salah?",
           options: ["Benar", "Salah"],
           correctAnswer: "Benar",
-          hint: "Angkat 5 jari lalu tambah 3 jari lagi.",
+          hint: "Angkat 5 jari lalu tambah 3 jari.",
           explanation: "Benar! 5 + 3 = 8.",
           needsVisual: false,
         },
@@ -191,12 +195,28 @@ export function buildDemoQuizSession(
           competencyCode: `SD${grade}-02`,
           competencyName: "Penjumlahan Dasar",
           difficulty: mode === "enrichment" ? "sedang" : "mudah",
-          prompt: "Edo punya 6 kelereng. Kakak memberi 3 kelereng lagi. Berapa jumlah kelereng Edo sekarang? (Tulis angkanya)",
-          correctAnswer: "9",
-          acceptedAnswers: ["9", "sembilan", "9 kelereng"],
-          hint: "Hitung maju 3 langkah setelah angka 6: tujuh, delapan, ...",
-          explanation: "6 + 3 = 9 kelereng.",
-          needsVisual: false,
+          prompt: "Berapa jumlah semua bintang pada gambar?",
+          correctAnswer: "7",
+          acceptedAnswers: ["7", "tujuh", "7 bintang"],
+          hint: "Hitung bintang di kiri lalu lanjutkan di kanan.",
+          explanation: "4 bintang + 3 bintang = 7 bintang.",
+          needsVisual: true,
+          visualPrompt: "4 bintang ditambah 3 bintang",
+          illustration: {
+            questionId: "Q3",
+            sourceType: "geometry_svg",
+            svgCode: sanitizeInlineSvg(
+              renderVisualArithmeticSvg({
+                kind: "visual_arithmetic",
+                iconKey: "star",
+                operator: "+",
+                leftCount: 4,
+                rightCount: 3,
+              })
+            )!,
+            altText: "Empat bintang ditambah tiga bintang",
+            caption: "Hitung jumlah semua bintang!",
+          },
         },
         {
           id: "Q4",
@@ -204,37 +224,246 @@ export function buildDemoQuizSession(
           competencyCode: `SD${grade}-03`,
           competencyName: "Pengenalan Konsep",
           difficulty: "mudah",
-          prompt: "Jodohkan penjumlahan di kiri dengan hasil yang benar di kanan!",
+          prompt: "Jodohkan hitungan dengan hasilnya!",
           correctAnswer: "MATCHED",
           matchingPairs: [
             { id: "p1", left: "2 + 2", right: "4" },
             { id: "p2", left: "3 + 4", right: "7" },
             { id: "p3", left: "5 + 5", right: "10" },
           ],
-          hint: "Kerjakan yang paling mudah dulu seperti 2 + 2.",
+          hint: "Mulai dari 2 + 2 dulu.",
           explanation: "2 + 2 = 4, 3 + 4 = 7, dan 5 + 5 = 10.",
           needsVisual: false,
         },
         {
           id: "Q5",
-          format: "story_problem",
+          format: "multiple_choice",
           competencyCode: `SD${grade}-02`,
-          competencyName: "Penjumlahan Dasar",
+          competencyName: "Pengurangan Dasar",
+          difficulty: "mudah",
+          prompt: "Ada berapa bola yang tidak dicoret?",
+          options: ["3 bola", "4 bola", "5 bola"],
+          correctAnswer: "4 bola",
+          hint: "Hitung bola biru yang tidak diberi tanda silang merah.",
+          explanation: "6 bola dikurangi 2 bola yang dicoret tersisa 4 bola.",
+          needsVisual: true,
+          visualPrompt: "6 bola dengan 2 bola dicoret",
+          illustration: {
+            questionId: "Q5",
+            sourceType: "geometry_svg",
+            svgCode: sanitizeInlineSvg(
+              renderVisualArithmeticSvg({
+                kind: "visual_arithmetic",
+                iconKey: "ball",
+                operator: "-",
+                leftCount: 6,
+                rightCount: 2,
+              })
+            )!,
+            altText: "Enam bola dengan dua bola dicoret",
+            caption: "6 dikurangi 2, sisa berapa bola?",
+          },
+        },
+      ],
+      telemetry: {
+        visualsRequested: 3,
+        visualsGenerated: 3,
+        generationTimeMs: 120,
+      },
+    };
+  }
+
+  const lowerHint = (topicHint || "").toLowerCase();
+  if (
+    subject === "IPAS" &&
+    (grade >= 5 || lowerHint.includes("listrik") || lowerHint.includes("seri") || lowerHint.includes("paralel"))
+  ) {
+    return {
+      sessionId: `demo-${Date.now()}`,
+      sessionNumber,
+      grade,
+      subject,
+      isDemoMode: true,
+      syllabus: cachedSyllabus ?? {
+        grade,
+        phase: getPhase(grade),
+        subject,
+        mainTopic: `Rangkaian Listrik Seri & Paralel (Kelas ${grade})`,
+        capaianPembelajaran:
+          "Peserta didik mampu membedakan rangkaian listrik seri dan paralel serta memprediksi nyala lampu berdasarkan posisi saklar.",
+        learningObjectives: [
+          {
+            code: "IPAS-C5",
+            description: "Menganalisis susunan rangkaian listrik seri dan paralel pada gambar",
+            subtopic: "Rangkaian Listrik Seri & Paralel",
+            cognitiveLevel: "C4 Menganalisis",
+          },
+        ],
+        ageLanguageGuidelines:
+          "Bahasa jelas dan ringkas dengan dukungan diagram rangkaian listrik agar mudah diamati.",
+      },
+      material: {
+        title: `Mengenal Rangkaian Listrik Seri & Paralel (Kelas ${grade})`,
+        pedagogicalMode: mode,
+        introMessage:
+          "Yuk amati perbedaan jalur kabel pada rangkaian seri dan paralel sebelum menjawab soal bergambar berikut.",
+        keyPoints: [
+          {
+            title: "1. Rangkaian Seri (Satu Jalur)",
+            explanation:
+              "Semua lampu dipasang berderet dalam satu kabel. Jika satu lampu padam atau saklar dibuka, semua lampu ikut padam.",
+            example: "Lampu hias taman yang mati semua saat satu bohlam lepas.",
+          },
+          {
+            title: "2. Rangkaian Paralel (Bercabang)",
+            explanation:
+              "Setiap lampu punya jalur kabel cabang sendiri. Jika saklar di satu cabang dibuka, lampu di cabang lain tetap menyala.",
+            example: "Lampu kamar dan lampu ruang tamu di rumah.",
+          },
+        ],
+        funFact:
+          "Instalasi listrik di rumah memakai rangkaian paralel supaya mematikan lampu kamar tidak memadamkan kulkas!",
+      },
+      adaptiveStrategyUsed: adaptiveLabel,
+      questions: [
+        {
+          id: "Q1",
+          format: "multiple_choice",
+          competencyCode: "IPAS-C5",
+          competencyName: "Rangkaian Listrik Seri & Paralel",
+          difficulty: "mudah",
+          prompt: "Perhatikan gambar di atas. Termasuk jenis rangkaian apakah gambar tersebut?",
+          options: [
+            "Rangkaian seri",
+            "Rangkaian paralel",
+            "Rangkaian terbuka",
+            "Rangkaian campuran",
+          ],
+          correctAnswer: "Rangkaian seri",
+          hint: "Lihat jumlah jalur kabel yang menghubungkan baterai, L1, dan L2.",
+          explanation:
+            "Lampu L1 dan L2 disusun berurutan dalam satu lintasan kabel tanpa cabang, sehingga disebut rangkaian seri.",
+          needsVisual: true,
+          visualPrompt: "Diagram rangkaian listrik seri dengan baterai, saklar S1 tertutup, lampu L1 dan L2 menyala",
+          illustration: {
+            questionId: "Q1",
+            sourceType: "geometry_svg",
+            svgCode: sanitizeInlineSvg(
+              renderElectricCircuitSvg({
+                kind: "electric_circuit",
+                circuitType: "series",
+                bulbCount: 2,
+                switchState: "all_closed",
+                showPowerState: true,
+              })
+            )!,
+            altText: "Diagram rangkaian listrik seri dengan baterai, saklar S1, dan dua lampu L1 L2",
+            caption: "Amati susunan kabel dan kedua lampu pada gambar.",
+          },
+        },
+        {
+          id: "Q2",
+          format: "multiple_choice",
+          competencyCode: "IPAS-C5",
+          competencyName: "Rangkaian Listrik Seri & Paralel",
           difficulty: "sedang",
-          storyContext:
-            "Siti sedang merapikan rak buku. Di rak atas ada 4 buku cerita, dan di rak bawah ada 5 buku gambar.",
-          prompt: "Berapa jumlah semua buku Siti?",
-          options: ["8 buku", "9 buku", "10 buku"],
-          correctAnswer: "9 buku",
-          hint: "Gabungkan 4 buku di rak atas dengan 5 buku di rak bawah.",
-          explanation: "4 + 5 = 9 buku semuanya.",
+          prompt: "Pada gambar rangkaian paralel di atas, saklar S1 dibuka dan S2 tertutup. Lampu mana yang tetap menyala?",
+          options: [
+            "Hanya lampu L2",
+            "Hanya lampu L1",
+            "L1 dan L2 menyala semua",
+            "Semua lampu padam",
+          ],
+          correctAnswer: "Hanya lampu L2",
+          hint: "Ikuti jalur kabel yang tertutup dari baterai ke masing-masing lampu.",
+          explanation:
+            "Karena S1 terbuka, arus terputus di cabang L1 sehingga L1 padam. Cabang L2 tetap tertutup (S2 tertutup), jadi hanya L2 yang menyala.",
+          needsVisual: true,
+          visualPrompt: "Diagram rangkaian paralel dengan S1 terbuka dan S2 tertutup tanpa membocorkan nyala lampu",
+          illustration: {
+            questionId: "Q2",
+            sourceType: "geometry_svg",
+            svgCode: sanitizeInlineSvg(
+              renderElectricCircuitSvg({
+                kind: "electric_circuit",
+                circuitType: "parallel",
+                bulbCount: 2,
+                switchState: "s1_open",
+                showPowerState: false,
+              })
+            )!,
+            altText: "Diagram rangkaian listrik paralel dengan saklar S1 terbuka dan S2 tertutup",
+            caption: "Perhatikan posisi saklar S1 (terbuka) dan S2 (tertutup).",
+          },
+        },
+        {
+          id: "Q3",
+          format: "true_false",
+          competencyCode: "IPAS-C5",
+          competencyName: "Rangkaian Listrik Seri & Paralel",
+          difficulty: "mudah",
+          prompt: "Pada rangkaian seri, jika saklar S1 dibuka maka kedua lampu L1 dan L2 akan padam.",
+          options: ["Benar", "Salah"],
+          correctAnswer: "Benar",
+          hint: "Ingat bahwa rangkaian seri hanya punya satu jalur aliran listrik.",
+          explanation:
+            "Benar. Karena hanya ada satu lintasan arus, membuka saklar S1 memutus arus ke seluruh lampu.",
+          needsVisual: true,
+          visualPrompt: "Diagram rangkaian listrik seri dengan saklar S1 terbuka",
+          illustration: {
+            questionId: "Q3",
+            sourceType: "geometry_svg",
+            svgCode: sanitizeInlineSvg(
+              renderElectricCircuitSvg({
+                kind: "electric_circuit",
+                circuitType: "series",
+                bulbCount: 2,
+                switchState: "s1_open",
+                showPowerState: false,
+              })
+            )!,
+            altText: "Diagram rangkaian listrik seri dengan saklar S1 terbuka",
+            caption: "Amati posisi saklar S1 pada rangkaian seri.",
+          },
+        },
+        {
+          id: "Q4",
+          format: "matching",
+          competencyCode: "IPAS-C5",
+          competencyName: "Rangkaian Listrik Seri & Paralel",
+          difficulty: "sedang",
+          prompt: "Jodohkan komponen atau jenis rangkaian dengan fungsinya!",
+          correctAnswer: "MATCHED",
+          matchingPairs: [
+            { id: "p1", left: "Baterai", right: "Sumber energi listrik" },
+            { id: "p2", left: "Saklar", right: "Memutus dan menyambung arus" },
+            { id: "p3", left: "Rangkaian seri", right: "Kabel disusun satu jalur" },
+            { id: "p4", left: "Rangkaian paralel", right: "Kabel disusun bercabang" },
+          ],
+          hint: "Ingat fungsi baterai sebagai sumber listrik dan saklar sebagai pemutus arus.",
+          explanation:
+            "Baterai adalah sumber energi listrik, saklar memutus/menyambung arus, seri satu jalur, dan paralel bercabang.",
+          needsVisual: false,
+        },
+        {
+          id: "Q5",
+          format: "short_answer",
+          competencyCode: "IPAS-C5",
+          competencyName: "Rangkaian Listrik Seri & Paralel",
+          difficulty: "sedang",
+          prompt: "Jenis rangkaian listrik yang digunakan untuk lampu-lampu di rumah adalah rangkaian ...",
+          correctAnswer: "paralel",
+          acceptedAnswers: ["paralel", "rangkaian paralel", "pararel"],
+          hint: "Jika lampu kamar dimatikan, lampu ruang tamu tetap menyala.",
+          explanation:
+            "Rumah memakai rangkaian paralel agar tiap ruangan bisa dinyalakan atau dimatikan sendiri-sendiri.",
           needsVisual: false,
         },
       ],
       telemetry: {
-        visualsRequested: 1,
-        visualsGenerated: 1,
-        generationTimeMs: 180,
+        visualsRequested: 3,
+        visualsGenerated: 3,
+        generationTimeMs: 120,
       },
     };
   }

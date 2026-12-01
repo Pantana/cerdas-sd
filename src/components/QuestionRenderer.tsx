@@ -107,9 +107,9 @@ export default function QuestionRenderer({
           type="button"
           aria-expanded={showHint}
           onClick={() => setShowHint((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg bg-sunny hover:bg-amber-200 text-slate-900 text-xs font-extrabold border-2 border-amber-300"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-sunny hover:bg-amber-200 text-slate-900 text-xs font-extrabold border-2 border-amber-700 transition-colors active:translate-y-0.5"
         >
-          <HelpCircle className="w-4 h-4 text-amber-800" aria-hidden="true" />
+          <HelpCircle className="w-4 h-4 text-amber-900" aria-hidden="true" />
           {showHint ? "Tutup Petunjuk" : "Lihat Petunjuk"}
         </button>
       </div>
@@ -162,10 +162,10 @@ export default function QuestionRenderer({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onChange(opt)}
-                  className={`min-h-[56px] flex items-center gap-3 p-3.5 rounded-xl border-2 text-left transition-colors ${
+                  className={`min-h-[56px] flex items-center gap-3 p-3.5 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
                     selected
                       ? "bg-sky-700 border-sky-800 text-white shadow-playful-sky"
-                      : "bg-white border-slate-300 text-slate-900 hover:border-sky-600 hover:bg-skysoft/60"
+                      : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft/60"
                   }`}
                 >
                   <span

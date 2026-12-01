@@ -190,17 +190,17 @@ export const questionGeneratorSchema: Schema = {
           needsVisual: {
             type: Type.BOOLEAN,
             description:
-              "True HANYA jika gambar/diagram benar-benar membantu memahami soal (pecahan, bangun datar, jam analog, hitung benda, hewan/tumbuhan/budaya). False untuk soal teks murni.",
+              "True jika gambar/diagram membuat soal jauh lebih jelas dan menarik (pecahan, bangun datar, jam, rangkaian listrik, hitung benda/operasi bergambar kelas 1-2, diagram batang, rantai makanan, siklus air, tumbuhan, hewan, budaya). False hanya untuk soal bahasa/teks murni yang tidak terbantu gambar.",
           },
           visualPrompt: {
             type: Type.STRING,
             description:
-              "Deskripsi singkat gambar yang dibutuhkan jika needsVisual=true (kosongkan jika false)",
+              "Deskripsi rinci namun singkat tentang objek, label, dan susunan gambar yang harus ditampilkan jika needsVisual=true (wajib jelas agar Agent 5 bisa menggambar ilustrasi akurat tanpa membocorkan jawaban)",
           },
           visualSpec: {
             type: Type.OBJECT,
             description:
-              "Spesifikasi terstruktur untuk Agent 5 Hybrid jika needsVisual=true. Pilih kind sesuai kebutuhan soal.",
+              "Spesifikasi terstruktur untuk Agent 5 Hybrid jika needsVisual=true. Pilih kind yang paling cocok dan relevan dengan soal.",
             properties: {
               kind: {
                 type: Type.STRING,
@@ -209,9 +209,13 @@ export const questionGeneratorSchema: Schema = {
                   "fraction_bar",
                   "shape",
                   "analog_clock",
+                  "electric_circuit",
+                  "visual_arithmetic",
+                  "bar_chart",
                   "counting_grid",
                   "icon_illustration",
                   "wikimedia_photo",
+                  "custom_svg",
                 ],
               },
               caption: { type: Type.STRING },
@@ -225,16 +229,64 @@ export const questionGeneratorSchema: Schema = {
               heightLabel: { type: Type.STRING, description: "Misal '4 cm'" },
               hour: { type: Type.INTEGER, description: "Jam 1 sampai 12 untuk analog_clock" },
               minute: { type: Type.INTEGER, description: "Menit 0 sampai 59 untuk analog_clock" },
+              circuitType: {
+                type: Type.STRING,
+                enum: ["series", "parallel", "mixed"],
+                description: "Jenis rangkaian listrik: series (seri), parallel (paralel), atau mixed (campuran)",
+              },
+              bulbCount: {
+                type: Type.INTEGER,
+                description: "Jumlah lampu pada rangkaian listrik (2 atau 3)",
+              },
+              switchState: {
+                type: Type.STRING,
+                enum: ["all_closed", "s1_open", "s2_open", "main_open"],
+                description: "Kondisi saklar pada rangkaian listrik: all_closed, s1_open, s2_open, atau main_open",
+              },
+              showPowerState: {
+                type: Type.BOOLEAN,
+                description:
+                  "True jika lampu boleh ditampilkan menyala/padam langsung; false jika soal menanyakan prediksi lampu mana yang menyala/padam agar tidak membocorkan jawaban",
+              },
+              operator: {
+                type: Type.STRING,
+                enum: ["+", "-"],
+                description: "Operasi penjumlahan (+) atau pengurangan (-) untuk visual_arithmetic kelas 1-2",
+              },
+              leftCount: {
+                type: Type.INTEGER,
+                description: "Jumlah benda kelompok pertama (1 sampai 10) untuk visual_arithmetic",
+              },
+              rightCount: {
+                type: Type.INTEGER,
+                description: "Jumlah benda yang ditambah atau dikurangi (1 sampai 10) untuk visual_arithmetic",
+              },
+              chartTitle: {
+                type: Type.STRING,
+                description: "Judul singkat diagram batang untuk bar_chart",
+              },
+              chartItems: {
+                type: Type.ARRAY,
+                description: "2 sampai 5 batang data untuk bar_chart",
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    value: { type: Type.INTEGER },
+                  },
+                  required: ["label", "value"],
+                },
+              },
               iconKey: {
                 type: Type.STRING,
                 description:
-                  "Kata kunci benda/hewan/buah dalam Bahasa Inggris sederhana (misal: apple, banana, orange, cat, dog, bird, fish, butterfly, flower, tree, book, pencil, ball, star, sun, cloud, rain, house, car, bicycle, clock, cake, family, school, flag_id)",
+                  "Kata kunci benda sederhana untuk counting_grid, visual_arithmetic, atau icon_illustration (misal: apple, banana, orange, cat, dog, bird, fish, butterfly, flower, tree, book, pencil, ball, star, sun, cloud, rain, house, car, bicycle, cake)",
               },
               count: { type: Type.INTEGER, description: "Jumlah benda (1 sampai 12) untuk counting_grid" },
               searchQuery: {
                 type: Type.STRING,
                 description:
-                  "Kata kunci pencarian singkat Bahasa Inggris/Indonesia untuk foto edukatif Wikimedia Commons (misal: 'Borobudur temple', 'Monarch butterfly', 'Plant leaf', 'Water cycle diagram')",
+                  "Kata kunci foto nyata yang sangat spesifik dalam Bahasa Inggris untuk wikimedia_photo (hanya untuk foto hewan/tumbuhan/budaya nyata, BUKAN diagram listrik/matematika)",
               },
             },
             required: ["kind"],
@@ -439,7 +491,7 @@ export const visualIllustratorSchema: Schema = {
     svgCode: {
       type: Type.STRING,
       description:
-        "Kode inline <svg viewBox='0 0 240 160' xmlns='http://www.w3.org/2000/svg'>...</svg> yang sangat ringan, ramah anak, warna pastel cerah, tanpa script/animasi berat",
+        "Kode inline <svg viewBox='0 0 320 200' xmlns='http://www.w3.org/2000/svg'>...</svg> yang rapi, langsung dikenali anak SD, sesuai konteks soal, tanpa script/image eksternal, dan tidak membocorkan kunci jawaban",
     },
     altText: {
       type: Type.STRING,

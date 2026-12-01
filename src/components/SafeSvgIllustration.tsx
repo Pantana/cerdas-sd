@@ -32,10 +32,10 @@ export default function SafeSvgIllustration({
       return (
         <div
           aria-live="polite"
-          className="h-44 rounded-2xl bg-skysoft border-2 border-sky-200 flex flex-col items-center justify-center gap-2 text-sky-900 p-4"
+          className="min-h-[180px] rounded-2xl bg-skysoft border-2 border-sky-200 flex flex-col items-center justify-center gap-2 text-sky-900 p-4"
         >
           <span className="text-sm font-bold">Menyiapkan ilustrasi soal...</span>
-          <span className="text-xs text-slate-700">
+          <span className="text-xs text-slate-700 text-center">
             Kamu sudah bisa membaca pertanyaannya sambil menunggu gambar siap.
           </span>
         </div>
@@ -44,16 +44,19 @@ export default function SafeSvgIllustration({
     return null;
   }
 
-  if (illustration.sourceType === "geometry_svg" && illustration.svgCode) {
+  if (
+    (illustration.sourceType === "geometry_svg" || illustration.sourceType === "custom_svg") &&
+    illustration.svgCode
+  ) {
     return (
-      <figure className="rounded-2xl bg-slate-50 border-2 border-slate-200/80 p-3 sm:p-4 space-y-2">
+      <figure className="rounded-2xl bg-slate-50 border-2 border-slate-300 p-3 sm:p-4 space-y-2">
         <div
           aria-label={illustration.altText}
-          className="w-full max-w-[300px] mx-auto overflow-hidden rounded-xl"
+          className="w-full max-w-[380px] mx-auto overflow-hidden rounded-xl"
           dangerouslySetInnerHTML={{ __html: illustration.svgCode }}
         />
         {illustration.caption && (
-          <figcaption className="text-center text-xs font-semibold text-slate-700">
+          <figcaption className="text-center text-xs sm:text-sm font-semibold text-slate-800">
             {illustration.caption}
           </figcaption>
         )}

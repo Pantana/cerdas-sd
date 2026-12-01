@@ -1,5 +1,14 @@
+import { hasGeminiApiKey, runStructuredAgent } from "@/lib/gemini";
+import { AGENT_5_ILLUSTRATOR_PROMPT } from "@/lib/agents/prompts";
+import { visualIllustratorSchema } from "@/lib/agents/schemas";
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
-import type { GeneratedQuestion, VisualIllustration, VisualSpec } from "@/types/agents";
+import type {
+  GeneratedQuestion,
+  GradeLevel,
+  SubjectName,
+  VisualIllustration,
+  VisualSpec,
+} from "@/types/agents";
 
 const TWEMOJI_BASE = "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg";
 
@@ -9,16 +18,12 @@ interface IconEntry {
   aliases: string[];
 }
 
-/**
- * Pustaka ikon vektor terkurasi (Twemoji SVG, ~2-5 KB, lisensi CC-BY 4.0).
- * 100% ramah anak SD, langsung dikenali, dan tanpa panggilan LLM tambahan.
- */
 const CURATED_ICONS: IconEntry[] = [
   // Buah & makanan
-  { code: "1f34e", label: "Apel merah", aliases: ["apple", "apel"] },
-  { code: "1f34c", label: "Pisang", aliases: ["banana", "pisang"] },
-  { code: "1f34a", label: "Jeruk", aliases: ["orange", "jeruk"] },
-  { code: "1f353", label: "Stroberi", aliases: ["strawberry", "stroberi"] },
+  { code: "1f34e", label: "Apel merah", aliases: ["apple", "apples", "apel"] },
+  { code: "1f34c", label: "Pisang", aliases: ["banana", "bananas", "pisang"] },
+  { code: "1f34a", label: "Jeruk", aliases: ["orange", "oranges", "jeruk"] },
+  { code: "1f353", label: "Stroberi", aliases: ["strawberry", "strawberries", "stroberi"] },
   { code: "1f349", label: "Semangka", aliases: ["watermelon", "semangka"] },
   { code: "1f347", label: "Anggur", aliases: ["grapes", "grape", "anggur"] },
   { code: "1f370", label: "Potongan kue", aliases: ["cake", "kue", "roti tart"] },
@@ -26,57 +31,59 @@ const CURATED_ICONS: IconEntry[] = [
   { code: "1f35a", label: "Nasi", aliases: ["rice", "nasi"] },
   { code: "1f95b", label: "Segelas susu", aliases: ["milk", "susu"] },
   { code: "1f355", label: "Pizza", aliases: ["pizza", "martabak"] },
+  { code: "1f36c", label: "Permen", aliases: ["candy", "candies", "permen"] },
+  { code: "1f95a", label: "Telur", aliases: ["egg", "eggs", "telur"] },
   // Hewan
-  { code: "1f431", label: "Kucing", aliases: ["cat", "kucing"] },
-  { code: "1f436", label: "Anjing", aliases: ["dog", "anjing"] },
-  { code: "1f426", label: "Burung", aliases: ["bird", "burung"] },
+  { code: "1f431", label: "Kucing", aliases: ["cat", "cats", "kucing"] },
+  { code: "1f436", label: "Anjing", aliases: ["dog", "dogs", "anjing"] },
+  { code: "1f426", label: "Burung", aliases: ["bird", "birds", "burung"] },
   { code: "1f41f", label: "Ikan", aliases: ["fish", "ikan"] },
-  { code: "1f98b", label: "Kupu-kupu", aliases: ["butterfly", "kupu"] },
+  { code: "1f98b", label: "Kupu-kupu", aliases: ["butterfly", "butterflies", "kupu-kupu", "kupu"] },
   { code: "1f414", label: "Ayam", aliases: ["chicken", "ayam"] },
   { code: "1f42e", label: "Sapi", aliases: ["cow", "sapi"] },
   { code: "1f418", label: "Gajah", aliases: ["elephant", "gajah"] },
   { code: "1f430", label: "Kelinci", aliases: ["rabbit", "bunny", "kelinci"] },
-  { code: "1f422", label: "Kura-kura", aliases: ["turtle", "kura"] },
+  { code: "1f422", label: "Kura-kura", aliases: ["turtle", "kura-kura", "kura"] },
   { code: "1f438", label: "Katak", aliases: ["frog", "katak", "kodok"] },
   { code: "1f41d", label: "Lebah", aliases: ["bee", "lebah"] },
   { code: "1f986", label: "Bebek", aliases: ["duck", "bebek", "itik"] },
   { code: "1f981", label: "Singa", aliases: ["lion", "singa"] },
   // Tumbuhan & alam
   { code: "1f33b", label: "Bunga matahari", aliases: ["sunflower", "bunga matahari"] },
-  { code: "1f33a", label: "Bunga", aliases: ["flower", "bunga"] },
-  { code: "1f333", label: "Pohon rindang", aliases: ["tree", "pohon"] },
-  { code: "1f33f", label: "Daun hijau", aliases: ["leaf", "daun"] },
+  { code: "1f33a", label: "Bunga", aliases: ["flower", "flowers", "bunga"] },
+  { code: "1f333", label: "Pohon rindang", aliases: ["tree", "trees", "pohon"] },
+  { code: "1f33f", label: "Daun hijau", aliases: ["leaf", "leaves", "daun"] },
   { code: "1f331", label: "Tumbuhan muda", aliases: ["plant", "seedling", "tumbuhan", "tanaman", "kecambah"] },
-  { code: "2600", label: "Matahari", aliases: ["sun", "matahari", "panas"] },
-  { code: "2601", label: "Awan", aliases: ["cloud", "awan"] },
-  { code: "1f327", label: "Hujan", aliases: ["rain", "hujan", "siklus air"] },
+  { code: "2600", label: "Matahari", aliases: ["sun", "matahari"] },
+  { code: "2601", label: "Awan", aliases: ["cloud", "clouds", "awan"] },
+  { code: "1f327", label: "Hujan", aliases: ["rain", "hujan"] },
   { code: "1f308", label: "Pelangi", aliases: ["rainbow", "pelangi"] },
-  { code: "1f4a7", label: "Tetes air", aliases: ["water", "air"] },
+  { code: "1f4a7", label: "Tetes air", aliases: ["water", "water_drop", "tetes air"] },
   { code: "26f0", label: "Gunung", aliases: ["mountain", "gunung"] },
-  { code: "1f30f", label: "Bumi", aliases: ["earth", "globe", "bumi", "planet"] },
+  { code: "1f30f", label: "Bumi", aliases: ["earth", "globe", "bumi"] },
   // Benda sekolah & harian
   { code: "1f4da", label: "Buku", aliases: ["book", "books", "buku"] },
-  { code: "270f", label: "Pensil", aliases: ["pencil", "pensil"] },
+  { code: "270f", label: "Pensil", aliases: ["pencil", "pencils", "pensil"] },
   { code: "1f4cf", label: "Penggaris", aliases: ["ruler", "penggaris"] },
   { code: "1f392", label: "Tas sekolah", aliases: ["bag", "backpack", "tas"] },
-  { code: "26bd", label: "Bola", aliases: ["ball", "soccer", "bola", "kelereng"] },
-  { code: "1f388", label: "Balon", aliases: ["balloon", "balon"] },
-  { code: "2b50", label: "Bintang", aliases: ["star", "bintang"] },
+  { code: "26bd", label: "Bola", aliases: ["ball", "balls", "soccer", "bola"] },
+  { code: "1f388", label: "Balon", aliases: ["balloon", "balloons", "balon"] },
+  { code: "2b50", label: "Bintang", aliases: ["star", "stars", "bintang"] },
   { code: "1f381", label: "Kotak kado", aliases: ["gift", "kado", "hadiah"] },
   { code: "1f3b5", label: "Nada musik", aliases: ["music", "musik", "lagu"] },
-  { code: "1f4a1", label: "Lampu energi listrik", aliases: ["bulb", "lamp", "lampu", "energi", "listrik"] },
-  // Tempat, transportasi & budaya
+  { code: "1f4a1", label: "Bohlam lampu", aliases: ["bulb", "lamp", "lampu", "bohlam"] },
+  // Tempat & transportasi
   { code: "1f3e0", label: "Rumah", aliases: ["house", "home", "rumah"] },
-  { code: "1f3eb", label: "Sekolah", aliases: ["school", "sekolah", "kelas"] },
-  { code: "1f697", label: "Mobil", aliases: ["car", "mobil"] },
+  { code: "1f3eb", label: "Sekolah", aliases: ["school", "sekolah"] },
+  { code: "1f697", label: "Mobil", aliases: ["car", "cars", "mobil"] },
   { code: "1f68c", label: "Bus", aliases: ["bus", "bis"] },
   { code: "1f6b2", label: "Sepeda", aliases: ["bicycle", "bike", "sepeda"] },
   { code: "1f682", label: "Kereta api", aliases: ["train", "kereta"] },
   { code: "2708", label: "Pesawat", aliases: ["airplane", "plane", "pesawat"] },
   { code: "1f6a2", label: "Kapal laut", aliases: ["ship", "boat", "kapal", "perahu"] },
-  { code: "1f46a", label: "Keluarga", aliases: ["family", "keluarga", "orang tua", "kakak", "adik"] },
-  { code: "1f1ee-1f1e9", label: "Bendera Indonesia", aliases: ["flag_id", "indonesia", "bendera", "pancasila"] },
-  { code: "1f91d", label: "Kerja sama dan gotong royong", aliases: ["handshake", "gotong royong", "rukun", "kerja sama"] },
+  { code: "1f46a", label: "Keluarga", aliases: ["family", "keluarga"] },
+  { code: "1f1ee-1f1e9", label: "Bendera Indonesia", aliases: ["flag_id", "bendera indonesia"] },
+  { code: "1f91d", label: "Kerja sama", aliases: ["handshake", "gotong royong", "kerja sama"] },
 ];
 
 const BLOCKED_MEDIA_TERMS = [
@@ -98,19 +105,57 @@ const BLOCKED_MEDIA_TERMS = [
   "war",
 ];
 
-function matchCuratedIcon(query: string): IconEntry | null {
-  const lower = query.toLowerCase().trim();
+const NON_PHOTO_JUNK_TERMS = [
+  "djvu",
+  ".pdf",
+  "scan",
+  "book_page",
+  "signature",
+  "autograph",
+  "logo",
+  "wikisource",
+  "screenshot",
+  "banner",
+  "coat_of_arms",
+];
+
+const WIKI_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "photo",
+  "image",
+  "picture",
+  "real",
+  "diagram",
+  "illustration",
+  "indonesia",
+  "indonesian",
+]);
+
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function matchCuratedIconExact(iconKey?: string): IconEntry | null {
+  const lower = iconKey?.toLowerCase().trim() ?? "";
   if (!lower) return null;
 
-  // Cek kecocokan persis dulu
   for (const entry of CURATED_ICONS) {
     if (entry.aliases.some((alias) => lower === alias)) {
       return entry;
     }
   }
-  // Cek kecocokan substring kata kunci
+  // Hanya cocokkan kata utuh untuk key multi-kata seperti "red apple" atau "buah apel"
+  const words = lower.split(/[\s_-]+/).filter(Boolean);
   for (const entry of CURATED_ICONS) {
-    if (entry.aliases.some((alias) => lower.includes(alias))) {
+    if (entry.aliases.some((alias) => words.includes(alias))) {
       return entry;
     }
   }
@@ -118,7 +163,7 @@ function matchCuratedIcon(query: string): IconEntry | null {
 }
 
 // ============================================================================
-// TRACK 1: GENERATOR GEOMETRI SVG DETERMINISTIK (0ms, 100% AKURAT)
+// TRACK 1: GENERATOR DIAGRAM & GEOMETRI SVG DETERMINISTIK (0ms, 100% AKURAT)
 // ============================================================================
 function renderFractionCircleSvg(totalRaw: number, shadedRaw: number): string {
   const total = Math.min(Math.max(Math.round(totalRaw || 4), 2), 12);
@@ -173,14 +218,6 @@ function renderFractionBarSvg(totalRaw: number, shadedRaw: number): string {
   </svg>`;
 }
 
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 function renderShapeSvg(spec: VisualSpec): string {
   const shape = spec.shapeType || "rectangle";
   const wLabel = escapeXml(spec.widthLabel || "");
@@ -213,7 +250,6 @@ function renderShapeSvg(spec: VisualSpec): string {
     </svg>`;
   }
 
-  // rectangle default
   return `<svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
     <rect x="8" y="8" width="224" height="144" rx="14" fill="#E9FBF3" />
     <rect x="46" y="44" width="136" height="76" rx="4" fill="#34D399" stroke="#1E293B" stroke-width="2.5" />
@@ -227,34 +263,30 @@ function renderAnalogClockSvg(hourRaw: number, minuteRaw: number): string {
   const minute = Math.min(Math.max(Math.round(minuteRaw || 0), 0), 59);
   const cx = 120;
   const cy = 80;
-  const r = 56;
+  const r = 62;
 
   const minuteAngle = (minute * 6 - 90) * (Math.PI / 180);
-  const hourAngle = ((hour * 30 + minute * 0.5) - 90) * (Math.PI / 180);
+  const hourAngle = (hour * 30 + minute * 0.5 - 90) * (Math.PI / 180);
 
   const mx = (cx + 42 * Math.cos(minuteAngle)).toFixed(1);
   const my = (cy + 42 * Math.sin(minuteAngle)).toFixed(1);
   const hx = (cx + 28 * Math.cos(hourAngle)).toFixed(1);
   const hy = (cy + 28 * Math.sin(hourAngle)).toFixed(1);
 
-  const ticks: string[] = [];
-  for (let i = 0; i < 12; i += 1) {
+  const numbers: string[] = [];
+  for (let i = 1; i <= 12; i += 1) {
     const a = (i * 30 - 90) * (Math.PI / 180);
-    const x1 = (cx + 48 * Math.cos(a)).toFixed(1);
-    const y1 = (cy + 48 * Math.sin(a)).toFixed(1);
-    const x2 = (cx + 54 * Math.cos(a)).toFixed(1);
-    const y2 = (cy + 54 * Math.sin(a)).toFixed(1);
-    ticks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#334155" stroke-width="2" />`);
+    const nx = (cx + 49 * Math.cos(a)).toFixed(1);
+    const ny = (cy + 49 * Math.sin(a) + 4).toFixed(1);
+    numbers.push(
+      `<text x="${nx}" y="${ny}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="sans-serif" fill="#0F172A">${i}</text>`
+    );
   }
 
   return `<svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
     <rect x="8" y="8" width="224" height="144" rx="14" fill="#EBF7FF" />
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFFFFF" stroke="#1E293B" stroke-width="3" />
-    ${ticks.join("")}
-    <text x="120" y="42" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">12</text>
-    <text x="162" y="84" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">3</text>
-    <text x="120" y="124" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">6</text>
-    <text x="78" y="84" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">9</text>
+    ${numbers.join("")}
     <line x1="${cx}" y1="${cy}" x2="${hx}" y2="${hy}" stroke="#0F172A" stroke-width="4.5" stroke-linecap="round" />
     <line x1="${cx}" y1="${cy}" x2="${mx}" y2="${my}" stroke="#0369A1" stroke-width="3" stroke-linecap="round" />
     <circle cx="${cx}" cy="${cy}" r="4.5" fill="#0F172A" />
@@ -262,7 +294,315 @@ function renderAnalogClockSvg(hourRaw: number, minuteRaw: number): string {
 }
 
 // ============================================================================
-// TRACK 3: WIKIMEDIA COMMONS SAFE EDU-PHOTO SEARCH (GRATIS, TANPA API KEY)
+// TRACK 1B: DIAGRAM RANGKAIAN LISTRIK SERI, PARALEL & CAMPURAN (0ms)
+// ============================================================================
+function drawCircuitBattery(x: number, cy: number): string {
+  return `<g>
+    <rect x="${x - 16}" y="${cy - 24}" width="32" height="48" rx="6" fill="#FFFFFF" stroke="#1E293B" stroke-width="2" />
+    <rect x="${x - 8}" y="${cy - 29}" width="16" height="5" rx="2" fill="#1E293B" />
+    <rect x="${x - 13}" y="${cy - 20}" width="26" height="18" rx="3" fill="#0284C7" />
+    <rect x="${x - 13}" y="${cy - 2}" width="26" height="22" rx="3" fill="#F59E0B" />
+    <text x="${x}" y="${cy - 7}" text-anchor="middle" font-size="13" font-weight="bold" font-family="sans-serif" fill="#FFFFFF">+</text>
+    <text x="${x}" y="${cy + 14}" text-anchor="middle" font-size="14" font-weight="bold" font-family="sans-serif" fill="#0F172A">-</text>
+    <text x="${x}" y="${cy + 39}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="sans-serif" fill="#0F172A">Baterai</text>
+  </g>`;
+}
+
+function drawCircuitBulb(
+  cx: number,
+  cy: number,
+  label: string,
+  state: "lit" | "off" | "neutral"
+): string {
+  const fill = state === "lit" ? "#FDE047" : state === "off" ? "#E2E8F0" : "#FFFFFF";
+  const rays =
+    state === "lit"
+      ? `<line x1="${cx}" y1="${cy - 24}" x2="${cx}" y2="${cy - 19}" stroke="#D97706" stroke-width="2.2" stroke-linecap="round" />
+         <line x1="${cx - 17}" y1="${cy - 16}" x2="${cx - 13}" y2="${cy - 12}" stroke="#D97706" stroke-width="2.2" stroke-linecap="round" />
+         <line x1="${cx + 17}" y1="${cy - 16}" x2="${cx + 13}" y2="${cy - 12}" stroke="#D97706" stroke-width="2.2" stroke-linecap="round" />`
+      : "";
+
+  return `<g>
+    ${rays}
+    <circle cx="${cx}" cy="${cy}" r="14" fill="${fill}" stroke="#1E293B" stroke-width="2.2" />
+    <path d="M${cx - 5} ${cy + 5} L${cx - 3} ${cy - 3} L${cx} ${cy + 1} L${cx + 3} ${cy - 3} L${cx + 5} ${cy + 5}" fill="none" stroke="#92400E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="${cx - 6}" y="${cy + 12}" width="12" height="7" rx="2" fill="#64748B" stroke="#1E293B" stroke-width="1.5" />
+    <text x="${cx}" y="${cy + 31}" text-anchor="middle" font-size="11.5" font-weight="bold" font-family="sans-serif" fill="#0F172A">${label}</text>
+  </g>`;
+}
+
+function drawCircuitSwitch(
+  x1: number,
+  y: number,
+  x2: number,
+  label: string,
+  isOpen: boolean,
+  labelOffsetY = -12
+): string {
+  const midX = (x1 + x2) / 2;
+  const lever = isOpen
+    ? `<line x1="${x1}" y1="${y}" x2="${x2 - 4}" y2="${y - 14}" stroke="#DC2626" stroke-width="3" stroke-linecap="round" />`
+    : `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#0F172A" stroke-width="3" stroke-linecap="round" />`;
+  const statusText = isOpen ? `${label} (buka)` : label;
+  const textColor = isOpen ? "#B91C1C" : "#0F172A";
+
+  return `<g>
+    <line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#F8FAFC" stroke-width="5" />
+    ${lever}
+    <circle cx="${x1}" cy="${y}" r="3.5" fill="#1E293B" />
+    <circle cx="${x2}" cy="${y}" r="3.5" fill="#1E293B" />
+    <text x="${midX}" y="${y + labelOffsetY}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="sans-serif" fill="${textColor}">${statusText}</text>
+  </g>`;
+}
+
+export function renderElectricCircuitSvg(spec: VisualSpec): string {
+  const circuitType = spec.circuitType || "series";
+  const bulbCount = spec.bulbCount === 3 ? 3 : 2;
+  const switchState = spec.switchState || "all_closed";
+  const showPower = spec.showPowerState === true;
+
+  const bulbState = (isPowered: boolean): "lit" | "off" | "neutral" => {
+    if (!showPower) return "neutral";
+    return isPowered ? "lit" : "off";
+  };
+
+  if (circuitType === "parallel") {
+    const mainOpen = switchState === "main_open";
+    const s1Open = switchState === "s1_open";
+    const s2Open = switchState === "s2_open";
+    const yTop = bulbCount === 3 ? 42 : 52;
+    const yMid = 100;
+    const yBot = bulbCount === 3 ? 156 : 138;
+
+    const l1Powered = !mainOpen && !s1Open;
+    const l2Powered = !mainOpen && !s2Open;
+    const l3Powered = !mainOpen;
+
+    return `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="6" width="308" height="188" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+      <!-- Jalur kabel utama & cabang paralel -->
+      <path d="M52 ${yTop} L276 ${yTop} L276 ${yBot} L52 ${yBot} Z" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      ${bulbCount === 3 ? `<line x1="94" y1="${yMid}" x2="276" y2="${yMid}" stroke="#1E293B" stroke-width="3" />` : ""}
+      <line x1="94" y1="${yTop}" x2="94" y2="${yBot}" stroke="#1E293B" stroke-width="3" />
+      <circle cx="94" cy="${yTop}" r="3.5" fill="#1E293B" />
+      <circle cx="94" cy="${yBot}" r="3.5" fill="#1E293B" />
+      ${bulbCount === 3 ? `<circle cx="94" cy="${yMid}" r="3.5" fill="#1E293B" /><circle cx="276" cy="${yMid}" r="3.5" fill="#1E293B" />` : ""}
+      ${drawCircuitBattery(52, 96)}
+      ${drawCircuitSwitch(120, yTop, 152, "S1", s1Open, -16)}
+      ${drawCircuitBulb(214, yTop, "L1", bulbState(l1Powered))}
+      ${
+        bulbCount === 3
+          ? `${drawCircuitBulb(214, yMid, "L3", bulbState(l3Powered))}`
+          : ""
+      }
+      ${drawCircuitSwitch(120, yBot, 152, "S2", s2Open, 18)}
+      ${drawCircuitBulb(214, yBot, "L2", bulbState(l2Powered))}
+      ${mainOpen ? drawCircuitSwitch(60, yBot, 86, "S", true, 18) : ""}
+    </svg>`;
+  }
+
+  if (circuitType === "mixed") {
+    const mainOpen = switchState === "main_open";
+    const s1Open = switchState === "s1_open";
+    const s2Open = switchState === "s2_open";
+    const hasPath = !mainOpen && (!s1Open || !s2Open);
+
+    return `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="6" width="308" height="188" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+      <!-- Loop utama seri (Baterai -> L1) lalu cabang paralel (L2 & L3) -->
+      <path d="M46 52 L162 52 L162 146 L46 146 Z" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      <path d="M162 52 L280 52 L280 146 L162 146" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      <line x1="162" y1="52" x2="162" y2="146" stroke="#1E293B" stroke-width="3" />
+      <circle cx="162" cy="52" r="3.5" fill="#1E293B" />
+      <circle cx="162" cy="146" r="3.5" fill="#1E293B" />
+      ${drawCircuitBattery(46, 98)}
+      ${drawCircuitBulb(104, 52, "L1", bulbState(hasPath))}
+      ${drawCircuitSwitch(180, 52, 208, "S1", s1Open, -16)}
+      ${drawCircuitBulb(246, 52, "L2", bulbState(!mainOpen && !s1Open))}
+      ${drawCircuitSwitch(180, 146, 208, "S2", s2Open, 18)}
+      ${drawCircuitBulb(246, 146, "L3", bulbState(!mainOpen && !s2Open))}
+      ${mainOpen ? drawCircuitSwitch(84, 146, 118, "S", true, 18) : ""}
+    </svg>`;
+  }
+
+  // Default: Rangkaian Seri (1 lintasan tunggal)
+  const isOpen = switchState === "s1_open" || switchState === "main_open";
+  const lit = !isOpen;
+  const bulbs =
+    bulbCount === 3
+      ? `${drawCircuitBulb(124, 54, "L1", bulbState(lit))}
+         ${drawCircuitBulb(190, 54, "L2", bulbState(lit))}
+         ${drawCircuitBulb(254, 54, "L3", bulbState(lit))}`
+      : `${drawCircuitBulb(146, 54, "L1", bulbState(lit))}
+         ${drawCircuitBulb(232, 54, "L2", bulbState(lit))}`;
+
+  return `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="6" width="308" height="188" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="54" y="54" width="232" height="96" rx="10" fill="none" stroke="#1E293B" stroke-width="3" />
+    ${drawCircuitBattery(54, 100)}
+    ${bulbs}
+    ${drawCircuitSwitch(164, 150, 206, "S1", isOpen, 18)}
+  </svg>`;
+}
+
+// ============================================================================
+// TRACK 1C: OPERASI HITUNG BERGAMBAR KELAS 1-2 (0ms, 100% INLINE SVG)
+// ============================================================================
+function drawMiniVectorObject(iconKey: string, cx: number, cy: number): string {
+  const key = iconKey.toLowerCase();
+  if (key.includes("star") || key.includes("bintang")) {
+    return `<polygon points="${cx},${cy - 11} ${cx + 3.2},${cy - 3.5} ${cx + 11},${cy - 3} ${cx + 5},${cy + 2.2} ${cx + 6.8},${cy + 10} ${cx},${cy + 5.5} ${cx - 6.8},${cy + 10} ${cx - 5},${cy + 2.2} ${cx - 11},${cy - 3} ${cx - 3.2},${cy - 3.5}" fill="#FBBF24" stroke="#92400E" stroke-width="1.6" />`;
+  }
+  if (key.includes("ball") || key.includes("bola") || key.includes("kelereng")) {
+    return `<g>
+      <circle cx="${cx}" cy="${cy}" r="10.5" fill="#38BDF8" stroke="#0F172A" stroke-width="1.8" />
+      <path d="M${cx - 8} ${cy - 4} Q${cx} ${cy + 2} ${cx + 8} ${cy - 4}" fill="none" stroke="#FFFFFF" stroke-width="2" />
+    </g>`;
+  }
+  if (key.includes("pencil") || key.includes("pensil")) {
+    return `<g transform="rotate(-35 ${cx} ${cy})">
+      <rect x="${cx - 10}" y="${cy - 3.5}" width="15" height="7" rx="1" fill="#FBBF24" stroke="#1E293B" stroke-width="1.4" />
+      <polygon points="${cx + 5},${cy - 3.5} ${cx + 12},${cy} ${cx + 5},${cy + 3.5}" fill="#FDE68A" stroke="#1E293B" stroke-width="1.4" />
+      <rect x="${cx - 12}" y="${cy - 3.5}" width="3" height="7" fill="#FB7185" stroke="#1E293B" stroke-width="1.2" />
+    </g>`;
+  }
+  if (key.includes("fish") || key.includes("ikan")) {
+    return `<g>
+      <ellipse cx="${cx - 1}" cy="${cy}" rx="9.5" ry="6.5" fill="#38BDF8" stroke="#0F172A" stroke-width="1.6" />
+      <polygon points="${cx + 7},${cy} ${cx + 13},${cy - 5} ${cx + 13},${cy + 5}" fill="#0284C7" stroke="#0F172A" stroke-width="1.4" />
+      <circle cx="${cx - 5}" cy="${cy - 1.5}" r="1.5" fill="#0F172A" />
+    </g>`;
+  }
+  if (key.includes("flower") || key.includes("bunga")) {
+    return `<g>
+      <circle cx="${cx}" cy="${cy - 6}" r="4.5" fill="#FB7185" />
+      <circle cx="${cx + 6}" cy="${cy}" r="4.5" fill="#FB7185" />
+      <circle cx="${cx}" cy="${cy + 6}" r="4.5" fill="#FB7185" />
+      <circle cx="${cx - 6}" cy="${cy}" r="4.5" fill="#FB7185" />
+      <circle cx="${cx}" cy="${cy}" r="4" fill="#FBBF24" stroke="#92400E" stroke-width="1.2" />
+    </g>`;
+  }
+  if (key.includes("banana") || key.includes("pisang")) {
+    return `<path d="M${cx - 9} ${cy + 6} Q${cx + 1} ${cy + 8} ${cx + 9} ${cy - 7} Q${cx + 1} ${cy - 1} ${cx - 9} ${cy + 2} Z" fill="#FDE047" stroke="#92400E" stroke-width="1.6" />`;
+  }
+  // Default: apel merah dengan daun hijau (sangat mudah dikenali anak kelas 1)
+  return `<g>
+    <circle cx="${cx}" cy="${cy + 2}" r="9.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.6" />
+    <line x1="${cx}" y1="${cy - 7}" x2="${cx}" y2="${cy - 11}" stroke="#78350F" stroke-width="2" stroke-linecap="round" />
+    <ellipse cx="${cx + 4.5}" cy="${cy - 9}" rx="4" ry="2.2" transform="rotate(-20 ${cx + 4.5} ${cy - 9})" fill="#22C55E" stroke="#14532D" stroke-width="1.1" />
+  </g>`;
+}
+
+export function renderVisualArithmeticSvg(spec: VisualSpec): string {
+  const operator = spec.operator === "-" ? "-" : "+";
+  const iconKey = spec.iconKey || "apple";
+  const leftCount = Math.min(Math.max(Math.round(spec.leftCount ?? 3), 1), 10);
+  const rightCount = Math.min(Math.max(Math.round(spec.rightCount ?? 2), 1), operator === "-" ? leftCount : 10);
+
+  if (operator === "-") {
+    const cols = Math.min(leftCount, 5);
+    const rows = Math.ceil(leftCount / 5);
+    const items: string[] = [];
+    for (let i = 0; i < leftCount; i += 1) {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      const rowCount = row === rows - 1 ? leftCount - row * 5 : 5;
+      const startX = 160 - ((rowCount - 1) * 44) / 2;
+      const cx = startX + col * 44;
+      const cy = rows === 1 ? 92 : 66 + row * 52;
+      const isCrossed = i >= leftCount - rightCount;
+      items.push(drawMiniVectorObject(iconKey, cx, cy));
+      if (isCrossed) {
+        items.push(
+          `<line x1="${cx - 12}" y1="${cy - 12}" x2="${cx + 12}" y2="${cy + 12}" stroke="#DC2626" stroke-width="3.2" stroke-linecap="round" />`,
+          `<line x1="${cx + 12}" y1="${cy - 12}" x2="${cx - 12}" y2="${cy + 12}" stroke="#DC2626" stroke-width="3.2" stroke-linecap="round" />`
+        );
+      }
+    }
+
+    return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="6" width="308" height="168" rx="14" fill="#FFF7D6" stroke="#F59E0B" stroke-width="2" />
+      <rect x="22" y="24" width="276" height="${cols > 0 ? 132 : 120}" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" />
+      ${items.join("")}
+    </svg>`;
+  }
+
+  const renderBoxItems = (count: number, boxX: number, boxW: number): string => {
+    const rows = count > 4 ? (count > 8 ? 3 : 2) : count > 2 ? 2 : 1;
+    const perRow = Math.ceil(count / rows);
+    const out: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const row = Math.floor(i / perRow);
+      const col = i % perRow;
+      const itemsInRow = row === rows - 1 ? count - row * perRow : perRow;
+      const spacingX = itemsInRow >= 4 ? 26 : 32;
+      const startX = boxX + boxW / 2 - ((itemsInRow - 1) * spacingX) / 2;
+      const spacingY = rows === 3 ? 34 : 44;
+      const startY = 92 - ((rows - 1) * spacingY) / 2;
+      out.push(drawMiniVectorObject(iconKey, startX + col * spacingX, startY + row * spacingY));
+    }
+    return out.join("");
+  };
+
+  return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="6" width="308" height="168" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    <rect x="18" y="26" width="118" height="128" rx="12" fill="#EBF7FF" stroke="#7DD3FC" stroke-width="2" />
+    <rect x="184" y="26" width="118" height="128" rx="12" fill="#E9FBF3" stroke="#6EE7B7" stroke-width="2" />
+    ${renderBoxItems(leftCount, 18, 118)}
+    <text x="160" y="102" text-anchor="middle" font-size="32" font-weight="bold" font-family="sans-serif" fill="#0F172A">+</text>
+    ${renderBoxItems(rightCount, 184, 118)}
+  </svg>`;
+}
+
+// ============================================================================
+// TRACK 1D: DIAGRAM BATANG SEDERHANA (0ms)
+// ============================================================================
+const BAR_COLORS = ["#0284C7", "#059669", "#D97706", "#7C3AED", "#E11D48"];
+
+function renderBarChartSvg(spec: VisualSpec): string | null {
+  const items = (spec.chartItems ?? [])
+    .filter((item) => item?.label?.trim() && Number.isFinite(item.value) && item.value >= 0)
+    .slice(0, 5);
+  if (items.length < 2) return null;
+
+  const maxVal = Math.max(...items.map((item) => item.value), 1);
+  const chartLeft = 36;
+  const chartRight = 296;
+  const chartTop = 44;
+  const chartBottom = 156;
+  const chartH = chartBottom - chartTop;
+  const slotW = (chartRight - chartLeft) / items.length;
+  const barW = Math.min(38, slotW * 0.56);
+
+  const bars = items.map((item, idx) => {
+    const h = Math.max(8, (item.value / maxVal) * (chartH - 14));
+    const x = chartLeft + idx * slotW + (slotW - barW) / 2;
+    const y = chartBottom - h;
+    const color = BAR_COLORS[idx % BAR_COLORS.length];
+    const cleanLabel = escapeXml(item.label.trim().slice(0, 10));
+
+    return `<g>
+      <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${color}" stroke="#1E293B" stroke-width="1.5" />
+      <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="bold" font-family="sans-serif" fill="#0F172A">${item.value}</text>
+      <text x="${(x + barW / 2).toFixed(1)}" y="${chartBottom + 16}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="sans-serif" fill="#0F172A">${cleanLabel}</text>
+    </g>`;
+  });
+
+  const title = spec.chartTitle?.trim()
+    ? `<text x="160" y="25" text-anchor="middle" font-size="12.5" font-weight="bold" font-family="sans-serif" fill="#0F172A">${escapeXml(spec.chartTitle.trim().slice(0, 38))}</text>`
+    : "";
+
+  return `<svg viewBox="0 0 320 192" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="6" width="308" height="180" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
+    ${title}
+    <line x1="${chartLeft}" y1="${chartTop}" x2="${chartLeft}" y2="${chartBottom}" stroke="#334155" stroke-width="2" />
+    <line x1="${chartLeft}" y1="${chartBottom}" x2="${chartRight}" y2="${chartBottom}" stroke="#334155" stroke-width="2" />
+    ${bars.join("")}
+  </svg>`;
+}
+
+// ============================================================================
+// TRACK 2: WIKIMEDIA COMMONS SAFE EDU-PHOTO SEARCH (FILTER RELEVANSI KETAT)
 // ============================================================================
 interface WikimediaPage {
   title?: string;
@@ -271,6 +611,7 @@ interface WikimediaPage {
     url?: string;
     mime?: string;
     extmetadata?: {
+      ImageDescription?: { value?: string };
       Artist?: { value?: string };
       LicenseShortName?: { value?: string };
     };
@@ -281,21 +622,29 @@ function stripHtml(raw: string): string {
   return raw.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 }
 
-async function searchWikimediaCommons(
+async function searchWikimediaCommonsStrict(
   query: string
 ): Promise<{ imageUrl: string; attribution: string } | null> {
   const cleanQuery = query.trim();
   if (!cleanQuery) return null;
 
+  const queryTokens = cleanQuery
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length >= 3 && !WIKI_STOP_WORDS.has(token));
+
+  if (queryTokens.length === 0) return null;
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 4200);
 
   try {
     const url = new URL("https://commons.wikimedia.org/w/api.php");
     url.searchParams.set("action", "query");
     url.searchParams.set("generator", "search");
     url.searchParams.set("gsrnamespace", "6");
-    url.searchParams.set("gsrlimit", "6");
+    url.searchParams.set("gsrlimit", "8");
     url.searchParams.set("gsrsearch", cleanQuery);
     url.searchParams.set("prop", "imageinfo");
     url.searchParams.set("iiprop", "url|mime|extmetadata");
@@ -315,34 +664,56 @@ async function searchWikimediaCommons(
     };
     const pages = Object.values(data.query?.pages ?? {});
 
+    let best: { score: number; imageUrl: string; attribution: string } | null = null;
+
     for (const page of pages) {
       const titleLower = (page.title || "").toLowerCase();
-      if (BLOCKED_MEDIA_TERMS.some((term) => titleLower.includes(term))) {
+      if (
+        BLOCKED_MEDIA_TERMS.some((term) => titleLower.includes(term)) ||
+        NON_PHOTO_JUNK_TERMS.some((term) => titleLower.includes(term))
+      ) {
         continue;
       }
+
       const info = page.imageinfo?.[0];
       if (!info) continue;
 
       const mime = info.mime || "";
-      if (
-        mime !== "image/jpeg" &&
-        mime !== "image/png" &&
-        mime !== "image/svg+xml"
-      ) {
+      if (mime !== "image/jpeg" && mime !== "image/png") {
         continue;
       }
 
       const imageUrl = info.thumburl || info.url;
       if (!imageUrl || !imageUrl.startsWith("https://")) continue;
 
+      const descLower = stripHtml(info.extmetadata?.ImageDescription?.value || "").toLowerCase();
+      const haystack = `${titleLower} ${descLower}`;
+
+      let matchedTokens = 0;
+      for (const token of queryTokens) {
+        if (titleLower.includes(token)) {
+          matchedTokens += 2;
+        } else if (haystack.includes(token)) {
+          matchedTokens += 1;
+        }
+      }
+
+      const minRequiredScore = queryTokens.length === 1 ? 2 : Math.max(2, queryTokens.length);
+      if (matchedTokens < minRequiredScore) {
+        continue;
+      }
+
       const license = stripHtml(info.extmetadata?.LicenseShortName?.value || "CC");
-      return {
-        imageUrl,
-        attribution: `Sumber: Wikimedia Commons (${license})`,
-      };
+      if (!best || matchedTokens > best.score) {
+        best = {
+          score: matchedTokens,
+          imageUrl,
+          attribution: `Sumber: Wikimedia Commons (${license})`,
+        };
+      }
     }
 
-    return null;
+    return best ? { imageUrl: best.imageUrl, attribution: best.attribution } : null;
   } catch {
     return null;
   } finally {
@@ -351,97 +722,263 @@ async function searchWikimediaCommons(
 }
 
 // ============================================================================
+// TRACK 3: AGENT 5 CUSTOM SVG ILLUSTRATOR (GEMINI LLM, KONTEKSTUAL & RAMAH SD)
+// ============================================================================
+function hasVisibleSvgArtwork(svg: string): boolean {
+  const shapes = svg.match(/<(circle|ellipse|path|polygon|polyline|line)\b/gi)?.length ?? 0;
+  const rects = svg.match(/<rect\b/gi)?.length ?? 0;
+  return shapes >= 2 || rects >= 3 || (shapes >= 1 && rects >= 2);
+}
+
+interface CustomSvgAgentOutput {
+  questionId: string;
+  svgCode: string;
+  altText: string;
+  caption: string;
+}
+
+async function generateCustomSvgWithAgent5(params: {
+  grade?: GradeLevel;
+  subject?: SubjectName;
+  question: GeneratedQuestion;
+}): Promise<VisualIllustration | null> {
+  if (!hasGeminiApiKey()) return null;
+
+  const { grade, subject, question } = params;
+  const spec = question.visualSpec;
+
+  const agent5Input = JSON.stringify({
+    questionId: question.id,
+    grade: grade ?? 4,
+    subject: subject ?? "IPAS",
+    questionPrompt: question.prompt,
+    storyContext: question.storyContext ?? null,
+    visualPrompt: question.visualPrompt ?? spec?.searchQuery ?? null,
+    suggestedCaption: spec?.caption ?? null,
+    options: question.options ?? null,
+    secretCorrectAnswerDoNotLeakInImage: question.correctAnswer,
+  });
+
+  try {
+    const raw = await runStructuredAgent<CustomSvgAgentOutput>({
+      systemInstruction: AGENT_5_ILLUSTRATOR_PROMPT,
+      userPrompt: `Buat ilustrasi edukatif SVG yang sangat jelas, rapi, mudah dikenali anak SD, dan 100% sesuai konteks soal berikut TANPA membocorkan kunci jawaban:\n${agent5Input}`,
+      responseSchema: visualIllustratorSchema,
+      temperature: 0.35,
+      timeoutMs: 18_000,
+    });
+
+    const cleanSvg = sanitizeInlineSvg(raw.svgCode);
+    if (!cleanSvg || !hasVisibleSvgArtwork(cleanSvg)) {
+      return null;
+    }
+
+    return {
+      questionId: question.id,
+      sourceType: "custom_svg",
+      svgCode: cleanSvg,
+      altText: raw.altText?.trim() || question.visualPrompt || "Ilustrasi edukatif soal",
+      caption:
+        raw.caption?.trim() ||
+        spec?.caption?.trim() ||
+        "Amati ilustrasi berikut untuk membantu menjawab soal.",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function inferCircuitSpecFromText(question: GeneratedQuestion): VisualSpec | null {
+  const text = `${question.visualPrompt || ""} ${question.prompt}`.toLowerCase();
+  if (!text.includes("rangkaian")) return null;
+  const isParallel = text.includes("paralel");
+  const isMixed = text.includes("campuran");
+  const isSeries = text.includes("seri");
+  if (!isParallel && !isMixed && !isSeries) return null;
+
+  const circuitType: "series" | "parallel" | "mixed" = isMixed
+    ? "mixed"
+    : isParallel && !isSeries
+      ? "parallel"
+      : isParallel && text.includes("cabang")
+        ? "parallel"
+        : "series";
+
+  const switchState: VisualSpec["switchState"] = text.includes("s2 dibuka") || text.includes("s2 terbuka")
+    ? "s2_open"
+    : text.includes("s1 dibuka") || text.includes("s1 terbuka") || text.includes("saklar dibuka") || text.includes("diputus")
+      ? "s1_open"
+      : "all_closed";
+
+  const asksPrediction =
+    text.includes("apa yang terjadi") ||
+    text.includes("lampu mana") ||
+    text.includes("tetap menyala") ||
+    text.includes("ikut padam");
+
+  return {
+    kind: "electric_circuit",
+    circuitType,
+    bulbCount: text.includes("l3") || text.includes("3 lampu") || text.includes("tiga lampu") ? 3 : 2,
+    switchState,
+    showPowerState: !asksPrediction,
+    caption: question.visualSpec?.caption || "Amati diagram rangkaian listrik berikut.",
+  };
+}
+
+// ============================================================================
 // AGENT 5 HYBRID RESOLVER UTAMA
 // ============================================================================
+export interface VisualResolveContext {
+  grade?: GradeLevel;
+  subject?: SubjectName;
+  allowCustomSvgFallback?: boolean;
+}
+
 export async function resolveHybridVisual(
-  question: GeneratedQuestion
+  question: GeneratedQuestion,
+  context: VisualResolveContext = {}
 ): Promise<VisualIllustration | null> {
   if (!question.needsVisual) return null;
 
   const spec = question.visualSpec;
-  const fallbackText = [
-    spec?.iconKey,
-    spec?.searchQuery,
-    question.visualPrompt,
-    question.prompt,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   const defaultCaption =
     spec?.caption?.trim() || "Amati gambar berikut untuk membantu menjawab soal.";
 
-  // 1. Track Geometri Deterministik (0ms, tanpa LLM)
+  // 1. Track Geometri & Diagram Sains Deterministik (0ms, 100% akurat)
+  if (spec?.kind === "electric_circuit") {
+    const svg = sanitizeInlineSvg(renderElectricCircuitSvg(spec));
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: `Diagram rangkaian listrik ${spec.circuitType || "seri"} dengan baterai, saklar, dan lampu`,
+        caption: defaultCaption,
+      };
+    }
+  }
+
+  // Guard otomatis: jika soal jelas membahas rangkaian listrik seri/paralel namun kind bukan electric_circuit
+  if (spec?.kind !== "electric_circuit") {
+    const inferredCircuit = inferCircuitSpecFromText(question);
+    if (inferredCircuit) {
+      const svg = sanitizeInlineSvg(renderElectricCircuitSvg(inferredCircuit));
+      if (svg) {
+        return {
+          questionId: question.id,
+          sourceType: "geometry_svg",
+          svgCode: svg,
+          altText: `Diagram rangkaian listrik ${inferredCircuit.circuitType || "seri"}`,
+          caption: inferredCircuit.caption || defaultCaption,
+        };
+      }
+    }
+  }
+
+  if (spec?.kind === "visual_arithmetic") {
+    const svg = sanitizeInlineSvg(renderVisualArithmeticSvg(spec));
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: "Gambar benda untuk membantu berhitung penjumlahan atau pengurangan",
+        caption: defaultCaption,
+      };
+    }
+  }
+
+  if (spec?.kind === "bar_chart") {
+    const rawChart = renderBarChartSvg(spec);
+    const svg = rawChart ? sanitizeInlineSvg(rawChart) : null;
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: spec.chartTitle ? `Diagram batang ${spec.chartTitle}` : "Diagram batang data",
+        caption: defaultCaption,
+      };
+    }
+  }
+
   if (spec?.kind === "fraction_circle") {
     const svg = sanitizeInlineSvg(
       renderFractionCircleSvg(spec.totalParts ?? 4, spec.shadedParts ?? 1)
     );
-    if (!svg) return null;
-    return {
-      questionId: question.id,
-      sourceType: "geometry_svg",
-      svgCode: svg,
-      altText: "Diagram lingkaran pecahan dengan sebagian daerah diwarnai",
-      caption: defaultCaption,
-    };
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: "Diagram lingkaran pecahan dengan sebagian daerah diwarnai",
+        caption: defaultCaption,
+      };
+    }
   }
 
   if (spec?.kind === "fraction_bar") {
     const svg = sanitizeInlineSvg(
       renderFractionBarSvg(spec.totalParts ?? 4, spec.shadedParts ?? 1)
     );
-    if (!svg) return null;
-    return {
-      questionId: question.id,
-      sourceType: "geometry_svg",
-      svgCode: svg,
-      altText: "Diagram batang pecahan dengan beberapa bagian diwarnai",
-      caption: defaultCaption,
-    };
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: "Diagram batang pecahan dengan beberapa bagian diwarnai",
+        caption: defaultCaption,
+      };
+    }
   }
 
   if (spec?.kind === "shape") {
     const svg = sanitizeInlineSvg(renderShapeSvg(spec));
-    if (!svg) return null;
-    return {
-      questionId: question.id,
-      sourceType: "geometry_svg",
-      svgCode: svg,
-      altText: `Gambar bangun datar ${spec.shapeType || "persegi panjang"}`,
-      caption: defaultCaption,
-    };
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: `Gambar bangun datar ${spec.shapeType || "persegi panjang"}`,
+        caption: defaultCaption,
+      };
+    }
   }
 
   if (spec?.kind === "analog_clock") {
     const svg = sanitizeInlineSvg(
       renderAnalogClockSvg(spec.hour ?? 3, spec.minute ?? 0)
     );
-    if (!svg) return null;
-    return {
-      questionId: question.id,
-      sourceType: "geometry_svg",
-      svgCode: svg,
-      altText: "Gambar jam analog dengan jarum jam dan jarum menit",
-      caption: defaultCaption,
-    };
+    if (svg) {
+      return {
+        questionId: question.id,
+        sourceType: "geometry_svg",
+        svgCode: svg,
+        altText: "Gambar jam analog dengan angka 1 sampai 12, jarum jam, dan jarum menit",
+        caption: defaultCaption,
+      };
+    }
   }
 
-  // 2. Track Ilustrasi Objek / Hitung Benda Terkurasi (Twemoji SVG, 0ms)
+  // 2. Track Ikon Terkurasi Twemoji (hanya jika iconKey benar-benar cocok, tanpa tebak acak dari teks soal)
   if (spec?.kind === "counting_grid") {
-    const icon = matchCuratedIcon(spec.iconKey || fallbackText) || CURATED_ICONS[0];
-    const count = Math.min(Math.max(Math.round(spec.count ?? 4), 1), 12);
-    return {
-      questionId: question.id,
-      sourceType: "twemoji_grid",
-      imageUrl: `${TWEMOJI_BASE}/${icon.code}.svg`,
-      gridCount: count,
-      altText: `Gambar ${icon.label} berjajar untuk dihitung`,
-      caption: spec.caption?.trim() || `Hitung jumlah gambar ${icon.label.toLowerCase()} di atas!`,
-    };
+    const icon = matchCuratedIconExact(spec.iconKey);
+    if (icon) {
+      const count = Math.min(Math.max(Math.round(spec.count ?? 4), 1), 12);
+      return {
+        questionId: question.id,
+        sourceType: "twemoji_grid",
+        imageUrl: `${TWEMOJI_BASE}/${icon.code}.svg`,
+        gridCount: count,
+        altText: `Gambar ${icon.label} berjajar untuk dihitung`,
+        caption: spec.caption?.trim() || `Hitung jumlah gambar ${icon.label.toLowerCase()} di atas!`,
+      };
+    }
   }
 
   if (spec?.kind === "icon_illustration") {
-    const icon = matchCuratedIcon(spec.iconKey || fallbackText);
+    const icon = matchCuratedIconExact(spec.iconKey);
     if (icon) {
       return {
         questionId: question.id,
@@ -453,11 +990,11 @@ export async function resolveHybridVisual(
     }
   }
 
-  // 3. Track Foto Edukatif Nyata (Wikimedia Commons API, gratis & tersaring aman)
-  if (spec?.kind === "wikimedia_photo" || question.visualPrompt) {
-    const searchTerm = spec?.searchQuery?.trim() || question.visualPrompt?.trim() || "";
+  // 3. Track Foto Edukatif Wikimedia Commons (dengan filter relevansi ketat)
+  if (spec?.kind === "wikimedia_photo") {
+    const searchTerm = spec.searchQuery?.trim() || "";
     if (searchTerm) {
-      const photo = await searchWikimediaCommons(searchTerm);
+      const photo = await searchWikimediaCommonsStrict(searchTerm);
       if (photo) {
         return {
           questionId: question.id,
@@ -471,17 +1008,18 @@ export async function resolveHybridVisual(
     }
   }
 
-  // 4. Fallback cerdas ke pustaka ikon terkurasi agar tidak pernah menampilkan gambar abstrak
-  const fallbackIcon = matchCuratedIcon(fallbackText);
-  if (fallbackIcon) {
-    return {
-      questionId: question.id,
-      sourceType: "twemoji_icon",
-      imageUrl: `${TWEMOJI_BASE}/${fallbackIcon.code}.svg`,
-      altText: `Ilustrasi ${fallbackIcon.label}`,
-      caption: defaultCaption,
-    };
+  // 4. Track Agent 5 Custom SVG Illustrator (jika diminta custom_svg atau foto/ikon tidak relevan)
+  if (context.allowCustomSvgFallback !== false) {
+    const customIllustration = await generateCustomSvgWithAgent5({
+      grade: context.grade,
+      subject: context.subject,
+      question,
+    });
+    if (customIllustration) {
+      return customIllustration;
+    }
   }
 
+  // Lebih baik tidak menampilkan gambar daripada menampilkan gambar yang tidak relevan
   return null;
 }
