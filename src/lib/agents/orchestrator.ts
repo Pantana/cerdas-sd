@@ -11,9 +11,11 @@ import {
   AGENT_2_MATERIAL_PROMPT,
   AGENT_3_QUESTION_PROMPT,
   AGENT_4_EVALUATOR_PROMPT,
+  buildAgent6AuditorPrompt,
   getGradeCognitiveProfile,
 } from "@/lib/agents/prompts";
 import {
+  auditorAgentSchema,
   evaluatorAgentSchema,
   materialAgentSchema,
   questionGeneratorSchema,
@@ -26,6 +28,8 @@ import type {
   GeneratedQuestion,
   GradeLevel,
   MaterialOutput,
+  QuestionAuditItem,
+  QuestionAuditOutput,
   QuestionBankOutput,
   QuizQuestionWithVisual,
   QuizSessionPayload,
@@ -125,6 +129,73 @@ export async function runAgent2Material(params: {
   });
 }
 
+function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): GeneratedQuestion {
+  const cleanOptions = Array.isArray(q.options)
+    ? Array.from(
+        new Set(
+          q.options
+            .map((o) => (typeof o === "string" ? o.trim() : ""))
+            .filter(Boolean)
+        )
+      )
+    : [];
+
+  if (q.format === "true_false") {
+    return {
+      ...q,
+      options: ["Benar", "Salah"],
+      correctAnswer:
+        q.correctAnswer?.trim().toLowerCase() === "salah" ? "Salah" : "Benar",
+    };
+  }
+
+  if (q.format === "multiple_choice" || q.format === "story_problem") {
+    if (cleanOptions.length >= 2) {
+      const answerTrimmed = q.correctAnswer?.trim() || cleanOptions[0];
+      const existsInOptions = cleanOptions.some(
+        (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
+      );
+      const finalOptions = existsInOptions
+        ? cleanOptions
+        : [...cleanOptions.slice(0, grade <= 2 ? 2 : 3), answerTrimmed];
+      const matchedExact =
+        finalOptions.find(
+          (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
+        ) ?? answerTrimmed;
+
+      return {
+        ...q,
+        options: finalOptions,
+        correctAnswer: matchedExact,
+      };
+    }
+    return {
+      ...q,
+      options: undefined,
+    };
+  }
+
+  if (q.format === "matching") {
+    const cleanPairs = Array.isArray(q.matchingPairs)
+      ? q.matchingPairs.filter((p) => p?.left?.trim() && p?.right?.trim())
+      : [];
+    if (cleanPairs.length < 2) {
+      return {
+        ...q,
+        format: "short_answer",
+        matchingPairs: undefined,
+      };
+    }
+    return {
+      ...q,
+      matchingPairs: cleanPairs,
+      correctAnswer: "MATCHED",
+    };
+  }
+
+  return q;
+}
+
 // ============================================================================
 // AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
 // ============================================================================
@@ -173,74 +244,9 @@ export async function runAgent3Questions(params: {
     timeoutMs: clampedCount >= 8 ? 38_000 : 28_000,
   });
 
-  // Guardrail normalisasi agar setiap soal selalu memiliki kontrol jawaban yang valid
-  const normalizedQuestions: GeneratedQuestion[] = rawBank.questions.map((q) => {
-    const cleanOptions = Array.isArray(q.options)
-      ? Array.from(
-          new Set(
-            q.options
-              .map((o) => (typeof o === "string" ? o.trim() : ""))
-              .filter(Boolean)
-          )
-        )
-      : [];
-
-    if (q.format === "true_false") {
-      return {
-        ...q,
-        options: ["Benar", "Salah"],
-        correctAnswer:
-          q.correctAnswer?.trim().toLowerCase() === "salah" ? "Salah" : "Benar",
-      };
-    }
-
-    if (q.format === "multiple_choice" || q.format === "story_problem") {
-      if (cleanOptions.length >= 2) {
-        const answerTrimmed = q.correctAnswer?.trim() || cleanOptions[0];
-        const existsInOptions = cleanOptions.some(
-          (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
-        );
-        const finalOptions = existsInOptions
-          ? cleanOptions
-          : [...cleanOptions.slice(0, grade <= 2 ? 2 : 3), answerTrimmed];
-        const matchedExact =
-          finalOptions.find(
-            (opt) => opt.toLowerCase() === answerTrimmed.toLowerCase()
-          ) ?? answerTrimmed;
-
-        return {
-          ...q,
-          options: finalOptions,
-          correctAnswer: matchedExact,
-        };
-      }
-      // Jika AI lupa mengisi options, tetap izinkan dijawab lewat input isian singkat di UI
-      return {
-        ...q,
-        options: undefined,
-      };
-    }
-
-    if (q.format === "matching") {
-      const cleanPairs = Array.isArray(q.matchingPairs)
-        ? q.matchingPairs.filter((p) => p?.left?.trim() && p?.right?.trim())
-        : [];
-      if (cleanPairs.length < 2) {
-        return {
-          ...q,
-          format: "short_answer",
-          matchingPairs: undefined,
-        };
-      }
-      return {
-        ...q,
-        matchingPairs: cleanPairs,
-        correctAnswer: "MATCHED",
-      };
-    }
-
-    return q;
-  });
+  const normalizedQuestions: GeneratedQuestion[] = rawBank.questions.map((q) =>
+    normalizeSingleQuestion(q, grade)
+  );
 
   const verifiedQuestions = normalizedQuestions.map((q) =>
     verifyAndReconcileVisualQuestion(q, grade)
@@ -249,6 +255,121 @@ export async function runAgent3Questions(params: {
   return {
     ...rawBank,
     questions: verifiedQuestions,
+  };
+}
+
+// ============================================================================
+// AGENT 6: QUESTION QUALITY, LOGIC & CURRICULUM AUDITOR
+// Memeriksa logika, fisika/matematika, kejelasan, dan relevansi draf soal
+// Agent 3 sebelum disajikan ke siswa dan sebelum Agent 5 merender gambar.
+// ============================================================================
+export function applyAgent6AuditRevisions(
+  questions: GeneratedQuestion[],
+  auditItems: QuestionAuditItem[],
+  grade: GradeLevel
+): { questions: GeneratedQuestion[]; revisedCount: number } {
+  const revisionMap = new Map<string, QuestionAuditItem>();
+  for (const item of auditItems) {
+    if (item?.id_soal && item.status === "REVISI" && item.perbaikan_soal) {
+      revisionMap.set(item.id_soal.trim(), item);
+    }
+  }
+
+  let revisedCount = 0;
+  const audited = questions.map((original) => {
+    const rev = revisionMap.get(original.id);
+    if (!rev?.perbaikan_soal) {
+      return verifyAndReconcileVisualQuestion(normalizeSingleQuestion(original, grade), grade);
+    }
+
+    const patch = rev.perbaikan_soal;
+    const merged: GeneratedQuestion = {
+      ...original,
+      prompt: patch.prompt?.trim() ? patch.prompt.trim() : original.prompt,
+      storyContext:
+        patch.storyContext !== undefined ? patch.storyContext : original.storyContext,
+      options:
+        Array.isArray(patch.options) && patch.options.length >= 2
+          ? patch.options
+          : original.options,
+      correctAnswer: patch.correctAnswer?.trim()
+        ? patch.correctAnswer.trim()
+        : original.correctAnswer,
+      acceptedAnswers:
+        Array.isArray(patch.acceptedAnswers) && patch.acceptedAnswers.length > 0
+          ? patch.acceptedAnswers
+          : original.acceptedAnswers,
+      matchingPairs:
+        Array.isArray(patch.matchingPairs) && patch.matchingPairs.length >= 2
+          ? patch.matchingPairs
+          : original.matchingPairs,
+      hint: patch.hint?.trim() ? patch.hint.trim() : original.hint,
+      explanation: patch.explanation?.trim()
+        ? patch.explanation.trim()
+        : original.explanation,
+      needsVisual:
+        typeof patch.needsVisual === "boolean" ? patch.needsVisual : original.needsVisual,
+      visualPrompt:
+        patch.visualPrompt !== undefined ? patch.visualPrompt : original.visualPrompt,
+      visualSpec: patch.visualSpec ? patch.visualSpec : original.visualSpec,
+    };
+
+    revisedCount += 1;
+    return verifyAndReconcileVisualQuestion(normalizeSingleQuestion(merged, grade), grade);
+  });
+
+  return { questions: audited, revisedCount };
+}
+
+export async function runAgent6QualityAuditor(params: {
+  grade: GradeLevel;
+  subject: SubjectName;
+  syllabus: SyllabusOutput;
+  questions: GeneratedQuestion[];
+}): Promise<{
+  questions: GeneratedQuestion[];
+  auditItems: QuestionAuditItem[];
+  revisedCount: number;
+}> {
+  const { grade, subject, syllabus, questions } = params;
+  if (!Array.isArray(questions) || questions.length === 0) {
+    return { questions: [], auditItems: [], revisedCount: 0 };
+  }
+
+  const activeFormats = Array.from(new Set(questions.map((q) => q.format)));
+  const systemInstruction = buildAgent6AuditorPrompt({
+    grade,
+    subject,
+    formats: activeFormats,
+  });
+
+  const auditPayload = JSON.stringify({
+    grade,
+    subject,
+    mainTopic: syllabus.mainTopic,
+    learningObjectives: syllabus.learningObjectives,
+    draftQuestions: questions,
+  });
+
+  const rawAudit = await runStructuredAgent<QuestionAuditOutput>({
+    systemInstruction,
+    userPrompt: `Audit seluruh draf soal berikut secara tegas, akurat, dan ringkas. Beri status LOLOS atau REVISI per id_soal, dan isi perbaikan_soal secara lengkap untuk setiap soal yang REVISI:\n${auditPayload}`,
+    responseSchema: auditorAgentSchema,
+    temperature: 0.2,
+    timeoutMs: 28_000,
+  });
+
+  const auditItems = Array.isArray(rawAudit.auditItems) ? rawAudit.auditItems : [];
+  const { questions: auditedQuestions, revisedCount } = applyAgent6AuditRevisions(
+    questions,
+    auditItems,
+    grade
+  );
+
+  return {
+    questions: auditedQuestions,
+    auditItems,
+    revisedCount,
   };
 }
 
@@ -367,7 +488,24 @@ export async function orchestrateQuizGeneration(
     previousFeedback,
   });
 
-  const questionsNeedingVisual = questionBank.questions.filter(
+  let auditedQuestions = questionBank.questions;
+  let auditedCount = 0;
+  let revisedCount = 0;
+  try {
+    const auditResult = await runAgent6QualityAuditor({
+      grade,
+      subject,
+      syllabus,
+      questions: questionBank.questions,
+    });
+    auditedQuestions = auditResult.questions;
+    auditedCount = auditResult.auditItems.length;
+    revisedCount = auditResult.revisedCount;
+  } catch (auditErr) {
+    console.warn("[Agent 6] Audit dilewati karena error sementara:", auditErr);
+  }
+
+  const questionsNeedingVisual = auditedQuestions.filter(
     (q) =>
       q.needsVisual === true &&
       (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
@@ -376,11 +514,11 @@ export async function orchestrateQuizGeneration(
   const visuals = await runAgent5Visuals({
     grade,
     subject,
-    questions: questionBank.questions,
+    questions: auditedQuestions,
   });
   const visualMap = new Map(visuals.map((v) => [v.questionId, v]));
 
-  const enrichedQuestions: QuizQuestionWithVisual[] = questionBank.questions.map((q) => {
+  const enrichedQuestions: QuizQuestionWithVisual[] = auditedQuestions.map((q) => {
     const illustration = visualMap.get(q.id);
     return illustration
       ? { ...q, illustration }
@@ -401,6 +539,8 @@ export async function orchestrateQuizGeneration(
       visualsRequested: questionsNeedingVisual.length,
       visualsGenerated: visuals.length,
       generationTimeMs: Date.now() - startTime,
+      auditedCount,
+      revisedCount,
     },
   };
 }

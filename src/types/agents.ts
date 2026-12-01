@@ -161,6 +161,34 @@ export interface VisualIllustration {
 }
 
 // ============================================================================
+// AGENT 6: QUESTION QUALITY, LOGIC & CURRICULUM AUDITOR OUTPUT
+// ============================================================================
+export interface QuestionRevisionPatch {
+  prompt?: string;
+  storyContext?: string;
+  options?: string[];
+  correctAnswer?: string;
+  acceptedAnswers?: string[];
+  matchingPairs?: MatchingPair[];
+  hint?: string;
+  explanation?: string;
+  needsVisual?: boolean;
+  visualPrompt?: string;
+  visualSpec?: VisualSpec;
+}
+
+export interface QuestionAuditItem {
+  id_soal: string;
+  status: "LOLOS" | "REVISI";
+  temuan_logika_relevansi: string;
+  perbaikan_soal?: QuestionRevisionPatch;
+}
+
+export interface QuestionAuditOutput {
+  auditItems: QuestionAuditItem[];
+}
+
+// ============================================================================
 // COMBINED QUIZ SESSION PAYLOAD (API -> CLIENT)
 // ============================================================================
 export interface QuizQuestionWithVisual extends GeneratedQuestion {
@@ -181,6 +209,8 @@ export interface QuizSessionPayload {
     visualsRequested: number;
     visualsGenerated: number;
     generationTimeMs: number;
+    auditedCount?: number;
+    revisedCount?: number;
   };
 }
 

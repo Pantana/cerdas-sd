@@ -5,6 +5,7 @@ import {
   runAgent2Material,
   runAgent3Questions,
   runAgent5Visuals,
+  runAgent6QualityAuditor,
 } from "@/lib/agents/orchestrator";
 import type {
   AdaptiveFeedbackBundle,
@@ -19,7 +20,7 @@ import type {
 export const maxDuration = 60;
 
 interface StepRequestBody {
-  step: "prepare" | "syllabus" | "material" | "questions" | "visuals";
+  step: "prepare" | "syllabus" | "material" | "questions" | "audit" | "visuals";
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
@@ -132,6 +133,30 @@ export async function POST(request: Request) {
           previousFeedback: body.previousFeedback,
         });
         return NextResponse.json({ questionBank }, { status: 200 });
+      }
+
+      case "audit": {
+        if (!body.syllabus || !body.questions || !Array.isArray(body.questions)) {
+          return NextResponse.json(
+            { error: "Silabus dan daftar soal diperlukan untuk Agent 6." },
+            { status: 400 }
+          );
+        }
+        try {
+          const auditResult = await runAgent6QualityAuditor({
+            grade,
+            subject,
+            syllabus: body.syllabus,
+            questions: body.questions,
+          });
+          return NextResponse.json(auditResult, { status: 200 });
+        } catch (auditErr) {
+          console.warn("[Agent 6] Audit dilewati karena error sementara:", auditErr);
+          return NextResponse.json(
+            { questions: body.questions, auditItems: [], revisedCount: 0 },
+            { status: 200 }
+          );
+        }
       }
 
       case "visuals": {

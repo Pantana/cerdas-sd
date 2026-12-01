@@ -562,10 +562,11 @@ export function verifyAndReconcileVisualQuestion(
     } else if (
       promptLower.includes("s1 dibuka") ||
       promptLower.includes("s1 terbuka") ||
-      promptLower.includes("saklar dibuka")
+      promptLower.includes("saklar dibuka") ||
+      promptLower.includes("saklar terbuka")
     ) {
       spec.switchState = "s1_open";
-    } else if (promptLower.includes("saklar utama dibuka")) {
+    } else if (promptLower.includes("saklar utama dibuka") || promptLower.includes("saklar s dibuka")) {
       spec.switchState = "main_open";
     }
 
@@ -576,6 +577,40 @@ export function verifyAndReconcileVisualQuestion(
       promptLower.includes("ikut padam")
     ) {
       spec.showPowerState = false;
+    }
+
+    // Verifikasi fisika Benar/Salah untuk rangkaian seri & paralel
+    if (q.format === "true_false") {
+      const cType = spec.circuitType || "series";
+      const sState = spec.switchState || "all_closed";
+
+      if (cType === "series" && (sState === "s1_open" || sState === "main_open")) {
+        if (
+          promptLower.includes("semua lampu padam") ||
+          promptLower.includes("kedua lampu") && promptLower.includes("padam") ||
+          promptLower.includes("l1 dan l2") && promptLower.includes("padam")
+        ) {
+          q = { ...q, options: ["Benar", "Salah"], correctAnswer: "Benar" };
+        } else if (promptLower.includes("tetap menyala") || promptLower.includes("masih menyala")) {
+          q = {
+            ...q,
+            options: ["Benar", "Salah"],
+            correctAnswer: "Salah",
+            explanation:
+              "Salah. Pada rangkaian seri hanya ada satu jalur arus, sehingga jika saklar dibuka maka semua lampu ikut padam.",
+          };
+        }
+      } else if (cType === "parallel" && sState === "s1_open") {
+        if (promptLower.includes("semua lampu padam") || promptLower.includes("semua lampu mati")) {
+          q = {
+            ...q,
+            options: ["Benar", "Salah"],
+            correctAnswer: "Salah",
+            explanation:
+              "Salah. Pada rangkaian paralel, membuka S1 hanya memutus cabang L1, sedangkan lampu L2 pada cabang lain tetap menyala.",
+          };
+        }
+      }
     }
 
     return { ...q, visualSpec: spec };

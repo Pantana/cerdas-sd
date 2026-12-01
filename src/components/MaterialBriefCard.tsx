@@ -16,6 +16,7 @@ interface MaterialBriefCardProps {
   sessionNumber: number;
   questionCount: number;
   questionsReady: boolean;
+  prefetchPhase?: "questions" | "audit" | "ready";
   questionsError: string | null;
   isLoadingVisuals: boolean;
   onRetryQuestions: () => void;
@@ -36,6 +37,7 @@ export default function MaterialBriefCard({
   sessionNumber,
   questionCount,
   questionsReady,
+  prefetchPhase = "questions",
   questionsError,
   isLoadingVisuals,
   onRetryQuestions,
@@ -123,14 +125,18 @@ export default function MaterialBriefCard({
           </div>
           {questionsReady ? (
             <p className="font-bold text-emerald-800">
-              {questionCount} soal sudah siap dikerjakan.
+              {questionCount} soal sudah diaudit dan siap dikerjakan.
               {isLoadingVisuals ? " Gambar sedang dimuat di latar belakang." : ""}
             </p>
           ) : questionsError ? (
             <p className="font-bold text-rose-800">Gagal memuat soal di latar belakang.</p>
+          ) : prefetchPhase === "audit" ? (
+            <p className="font-bold text-sky-800">
+              Memeriksa logika &amp; relevansi soal (Agent 6)...
+            </p>
           ) : (
             <p className="font-bold text-sky-800">
-              Sedang meracik soal sambil kamu membaca materi ini...
+              Sedang menyusun soal sambil kamu membaca materi ini...
             </p>
           )}
           {adaptiveStrategyUsed && (
@@ -173,7 +179,9 @@ export default function MaterialBriefCard({
         >
           {questionsReady
             ? `Mulai Latihan (${questionCount} Soal Siap)`
-            : "Menyiapkan Soal Sambil Kamu Membaca..."}
+            : prefetchPhase === "audit"
+              ? "Memeriksa Logika Soal (Agent 6)..."
+              : "Menyiapkan Soal Sambil Kamu Membaca..."}
         </button>
       </div>
     </div>

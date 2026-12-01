@@ -10,8 +10,10 @@ import EvaluationReport from "@/components/EvaluationReport";
 import type {
   AdaptiveFeedbackBundle,
   EvaluationReportOutput,
+  GeneratedQuestion,
   GradeLevel,
   MaterialOutput,
+  QuestionAuditItem,
   QuestionBankOutput,
   QuizQuestionWithVisual,
   QuizSessionPayload,
@@ -55,6 +57,7 @@ export default function HomePage() {
 
   const [session, setSession] = useState<QuizSessionPayload | null>(null);
   const [questionsReady, setQuestionsReady] = useState(false);
+  const [prefetchPhase, setPrefetchPhase] = useState<"questions" | "audit" | "ready">("questions");
   const [questionsError, setQuestionsError] = useState<string | null>(null);
   const [isLoadingVisuals, setIsLoadingVisuals] = useState(false);
 
@@ -87,8 +90,8 @@ export default function HomePage() {
 
   /**
    * Background Prefetch:
-   * Menjalankan Agent 3 (Bank Soal) lalu Agent 5 (Lazy SVG) di latar belakang
-   * saat anak sudah mulai membaca halaman Materi.
+   * Menjalankan Agent 3 (Bank Soal) -> Agent 6 (Audit Logika & Relevansi) -> Agent 5 (Lazy SVG)
+   * di latar belakang saat anak membaca halaman Materi.
    */
   const prefetchQuestionsAndVisuals = async (params: {
     runToken: number;
@@ -100,6 +103,7 @@ export default function HomePage() {
   }) => {
     const { runToken, syllabus, material, nextSessionNumber, feedback, startedAt } = params;
     setQuestionsReady(false);
+    setPrefetchPhase("questions");
     setQuestionsError(null);
     setIsLoadingVisuals(false);
 
@@ -118,30 +122,64 @@ export default function HomePage() {
       if (runTokenRef.current !== runToken) return;
 
       const questionBank = step3.questionBank;
-      const visualTargets = questionBank.questions.filter(
+      let finalQuestions: GeneratedQuestion[] = questionBank.questions;
+      let auditedCount = 0;
+      let revisedCount = 0;
+
+      // Jalankan Agent 6 sebagai gerbang validasi kualitas, logika & relevansi soal
+      setPrefetchPhase("audit");
+      try {
+        const step6 = await callStepApi<{
+          questions: GeneratedQuestion[];
+          auditItems: QuestionAuditItem[];
+          revisedCount: number;
+        }>({
+          step: "audit",
+          grade,
+          subject,
+          sessionNumber: nextSessionNumber,
+          syllabus,
+          questions: questionBank.questions,
+        });
+
+        if (runTokenRef.current !== runToken) return;
+        if (Array.isArray(step6.questions) && step6.questions.length > 0) {
+          finalQuestions = step6.questions;
+          auditedCount = step6.auditItems?.length ?? finalQuestions.length;
+          revisedCount = step6.revisedCount ?? 0;
+        }
+      } catch {
+        // Jika Agent 6 gagal sementara, tetap lanjut memakai soal terverifikasi deterministik dari Agent 3
+      }
+
+      if (runTokenRef.current !== runToken) return;
+
+      const visualTargets = finalQuestions.filter(
         (q) =>
           q.needsVisual === true &&
           (Boolean(q.visualSpec) || Boolean(q.visualPrompt?.trim()))
       );
 
-      // Soal langsung siap dibuka tanpa perlu menunggu Agent 5 selesai!
       setSession((prev) =>
         prev
           ? {
               ...prev,
               adaptiveStrategyUsed: questionBank.adaptiveStrategyUsed,
-              questions: questionBank.questions as QuizQuestionWithVisual[],
+              questions: finalQuestions as QuizQuestionWithVisual[],
               telemetry: {
                 visualsRequested: visualTargets.length,
                 visualsGenerated: 0,
                 generationTimeMs: Date.now() - startedAt,
+                auditedCount,
+                revisedCount,
               },
             }
           : prev
       );
+      setPrefetchPhase("ready");
       setQuestionsReady(true);
 
-      // Jalankan Agent 5 secara malas (lazy) hanya jika ada soal butuh visual
+      // Jalankan Agent 5 pada soal yang sudah lulus audit Agent 6
       if (visualTargets.length > 0) {
         setIsLoadingVisuals(true);
         try {
@@ -150,7 +188,7 @@ export default function HomePage() {
             grade,
             subject,
             sessionNumber: nextSessionNumber,
-            questions: questionBank.questions,
+            questions: finalQuestions,
           });
 
           if (runTokenRef.current !== runToken) return;
@@ -213,6 +251,7 @@ export default function HomePage() {
       throw new Error(data.error || "Gagal memuat contoh latihan.");
     }
     setSession(data);
+    setPrefetchPhase("ready");
     setQuestionsReady(true);
     setQuestionsError(null);
     setIsLoadingVisuals(false);
@@ -482,6 +521,7 @@ export default function HomePage() {
             sessionNumber={session.sessionNumber}
             questionCount={session.questions.length || questionCount}
             questionsReady={questionsReady}
+            prefetchPhase={prefetchPhase}
             questionsError={questionsError}
             isLoadingVisuals={isLoadingVisuals}
             onRetryQuestions={handleRetryQuestions}

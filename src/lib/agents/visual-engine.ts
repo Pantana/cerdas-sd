@@ -370,9 +370,10 @@ export function renderElectricCircuitSvg(spec: VisualSpec): string {
     const mainOpen = switchState === "main_open";
     const s1Open = switchState === "s1_open";
     const s2Open = switchState === "s2_open";
-    const yTop = bulbCount === 3 ? 42 : 52;
-    const yMid = 100;
-    const yBot = bulbCount === 3 ? 156 : 138;
+    const yTop = bulbCount === 3 ? 38 : 48;
+    const yMid = 94;
+    const yBot = bulbCount === 3 ? 148 : 118;
+    const yReturn = 176;
 
     const l1Powered = !mainOpen && !s1Open;
     const l2Powered = !mainOpen && !s2Open;
@@ -380,24 +381,27 @@ export function renderElectricCircuitSvg(spec: VisualSpec): string {
 
     return `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
       <rect x="6" y="6" width="308" height="188" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
-      <!-- Jalur kabel utama & cabang paralel -->
-      <path d="M52 ${yTop} L276 ${yTop} L276 ${yBot} L52 ${yBot} Z" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
-      ${bulbCount === 3 ? `<line x1="94" y1="${yMid}" x2="276" y2="${yMid}" stroke="#1E293B" stroke-width="3" />` : ""}
-      <line x1="94" y1="${yTop}" x2="94" y2="${yBot}" stroke="#1E293B" stroke-width="3" />
-      <circle cx="94" cy="${yTop}" r="3.5" fill="#1E293B" />
-      <circle cx="94" cy="${yBot}" r="3.5" fill="#1E293B" />
-      ${bulbCount === 3 ? `<circle cx="94" cy="${yMid}" r="3.5" fill="#1E293B" /><circle cx="276" cy="${yMid}" r="3.5" fill="#1E293B" />` : ""}
-      ${drawCircuitBattery(52, 96)}
-      ${drawCircuitSwitch(120, yTop, 152, "S1", s1Open, -16)}
+      <!-- Jalur positif dari kutub + baterai ke rel cabang kiri (x=98) tanpa korsleting -->
+      <path d="M48 74 L48 ${yTop} L98 ${yTop} L98 ${yBot}" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      <!-- Cabang paralel independen (masing-masing melewati saklar + lampu menuju rel kanan x=268) -->
+      <line x1="98" y1="${yTop}" x2="268" y2="${yTop}" stroke="#1E293B" stroke-width="3" />
+      ${bulbCount === 3 ? `<line x1="98" y1="${yMid}" x2="268" y2="${yMid}" stroke="#1E293B" stroke-width="3" />` : ""}
+      <line x1="98" y1="${yBot}" x2="268" y2="${yBot}" stroke="#1E293B" stroke-width="3" />
+      <!-- Jalur balik negatif dari rel kanan (x=268) ke bawah lalu kembali ke kutub - baterai -->
+      <path d="M268 ${yTop} L268 ${yReturn} L48 ${yReturn} L48 122" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      <!-- Titik simpul percabangan -->
+      <circle cx="98" cy="${yTop}" r="3.5" fill="#1E293B" />
+      <circle cx="98" cy="${yBot}" r="3.5" fill="#1E293B" />
+      <circle cx="268" cy="${yTop}" r="3.5" fill="#1E293B" />
+      <circle cx="268" cy="${yBot}" r="3.5" fill="#1E293B" />
+      ${bulbCount === 3 ? `<circle cx="98" cy="${yMid}" r="3.5" fill="#1E293B" /><circle cx="268" cy="${yMid}" r="3.5" fill="#1E293B" />` : ""}
+      ${drawCircuitBattery(48, 98)}
+      ${drawCircuitSwitch(122, yTop, 154, "S1", s1Open, -14)}
       ${drawCircuitBulb(214, yTop, "L1", bulbState(l1Powered))}
-      ${
-        bulbCount === 3
-          ? `${drawCircuitBulb(214, yMid, "L3", bulbState(l3Powered))}`
-          : ""
-      }
-      ${drawCircuitSwitch(120, yBot, 152, "S2", s2Open, 18)}
+      ${bulbCount === 3 ? drawCircuitBulb(214, yMid, "L3", bulbState(l3Powered)) : ""}
+      ${drawCircuitSwitch(122, yBot, 154, "S2", s2Open, -14)}
       ${drawCircuitBulb(214, yBot, "L2", bulbState(l2Powered))}
-      ${mainOpen ? drawCircuitSwitch(60, yBot, 86, "S", true, 18) : ""}
+      ${mainOpen ? drawCircuitSwitch(138, yReturn, 178, "S", true, -14) : ""}
     </svg>`;
   }
 
@@ -405,23 +409,30 @@ export function renderElectricCircuitSvg(spec: VisualSpec): string {
     const mainOpen = switchState === "main_open";
     const s1Open = switchState === "s1_open";
     const s2Open = switchState === "s2_open";
-    const hasPath = !mainOpen && (!s1Open || !s2Open);
+    const l2Powered = !mainOpen && !s1Open;
+    const l3Powered = !mainOpen && !s2Open;
+    const l1Powered = l2Powered || l3Powered;
 
     return `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
       <rect x="6" y="6" width="308" height="188" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />
-      <!-- Loop utama seri (Baterai -> L1) lalu cabang paralel (L2 & L3) -->
-      <path d="M46 52 L162 52 L162 146 L46 146 Z" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
-      <path d="M162 52 L280 52 L280 146 L162 146" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
-      <line x1="162" y1="52" x2="162" y2="146" stroke="#1E293B" stroke-width="3" />
-      <circle cx="162" cy="52" r="3.5" fill="#1E293B" />
-      <circle cx="162" cy="146" r="3.5" fill="#1E293B" />
-      ${drawCircuitBattery(46, 98)}
-      ${drawCircuitBulb(104, 52, "L1", bulbState(hasPath))}
-      ${drawCircuitSwitch(180, 52, 208, "S1", s1Open, -16)}
-      ${drawCircuitBulb(246, 52, "L2", bulbState(!mainOpen && !s1Open))}
-      ${drawCircuitSwitch(180, 146, 208, "S2", s2Open, 18)}
-      ${drawCircuitBulb(246, 146, "L3", bulbState(!mainOpen && !s2Open))}
-      ${mainOpen ? drawCircuitSwitch(84, 146, 118, "S", true, 18) : ""}
+      <!-- Jalur seri utama (Baterai + -> L1 -> simpul x=142) -->
+      <path d="M44 74 L44 48 L142 48 L142 118" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      <!-- Dua cabang paralel (L2 di atas, L3 di bawah) -->
+      <line x1="142" y1="48" x2="276" y2="48" stroke="#1E293B" stroke-width="3" />
+      <line x1="142" y1="118" x2="276" y2="118" stroke="#1E293B" stroke-width="3" />
+      <!-- Jalur balik negatif menuju kutub - baterai -->
+      <path d="M276 48 L276 174 L44 174 L44 122" fill="none" stroke="#1E293B" stroke-width="3" stroke-linejoin="round" />
+      <circle cx="142" cy="48" r="3.5" fill="#1E293B" />
+      <circle cx="142" cy="118" r="3.5" fill="#1E293B" />
+      <circle cx="276" cy="48" r="3.5" fill="#1E293B" />
+      <circle cx="276" cy="118" r="3.5" fill="#1E293B" />
+      ${drawCircuitBattery(44, 98)}
+      ${drawCircuitBulb(92, 48, "L1", bulbState(l1Powered))}
+      ${drawCircuitSwitch(162, 48, 192, "S1", s1Open, -14)}
+      ${drawCircuitBulb(236, 48, "L2", bulbState(l2Powered))}
+      ${drawCircuitSwitch(162, 118, 192, "S2", s2Open, -14)}
+      ${drawCircuitBulb(236, 118, "L3", bulbState(l3Powered))}
+      ${mainOpen ? drawCircuitSwitch(138, 174, 178, "S", true, -14) : ""}
     </svg>`;
   }
 

@@ -504,3 +504,120 @@ export const visualIllustratorSchema: Schema = {
   },
   required: ["questionId", "svgCode", "altText", "caption"],
 };
+
+// ---------------------------------------------------------------------------
+// AGENT 6: QUESTION QUALITY, LOGIC & CURRICULUM AUDITOR SCHEMA
+// ---------------------------------------------------------------------------
+export const auditorAgentSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    auditItems: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id_soal: { type: Type.STRING, description: "ID soal yang diaudit, misal Q1, Q2" },
+          status: {
+            type: Type.STRING,
+            enum: ["LOLOS", "REVISI"],
+            description: "LOLOS jika bebas cacat logika/relevansi, REVISI jika perlu diperbaiki",
+          },
+          temuan_logika_relevansi: {
+            type: Type.STRING,
+            description: "Ringkasan padat hasil pemeriksaan logika, perhitungan, fisika/sains, dan relevansi",
+          },
+          perbaikan_soal: {
+            type: Type.OBJECT,
+            description: "Diisi HANYA jika status=REVISI dengan field yang perlu diperbaiki secara tuntas",
+            properties: {
+              prompt: { type: Type.STRING },
+              storyContext: { type: Type.STRING },
+              options: { type: Type.ARRAY, items: { type: Type.STRING } },
+              correctAnswer: { type: Type.STRING },
+              acceptedAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
+              matchingPairs: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    left: { type: Type.STRING },
+                    right: { type: Type.STRING },
+                  },
+                  required: ["id", "left", "right"],
+                },
+              },
+              hint: { type: Type.STRING },
+              explanation: { type: Type.STRING },
+              needsVisual: { type: Type.BOOLEAN },
+              visualPrompt: { type: Type.STRING },
+              visualSpec: {
+                type: Type.OBJECT,
+                properties: {
+                  kind: {
+                    type: Type.STRING,
+                    enum: [
+                      "fraction_circle",
+                      "fraction_bar",
+                      "shape",
+                      "analog_clock",
+                      "electric_circuit",
+                      "visual_arithmetic",
+                      "bar_chart",
+                      "counting_grid",
+                      "icon_illustration",
+                      "wikimedia_photo",
+                      "custom_svg",
+                    ],
+                  },
+                  caption: { type: Type.STRING },
+                  totalParts: { type: Type.INTEGER },
+                  shadedParts: { type: Type.INTEGER },
+                  shapeType: {
+                    type: Type.STRING,
+                    enum: ["rectangle", "square", "triangle", "circle"],
+                  },
+                  widthLabel: { type: Type.STRING },
+                  heightLabel: { type: Type.STRING },
+                  hour: { type: Type.INTEGER },
+                  minute: { type: Type.INTEGER },
+                  circuitType: {
+                    type: Type.STRING,
+                    enum: ["series", "parallel", "mixed"],
+                  },
+                  bulbCount: { type: Type.INTEGER },
+                  switchState: {
+                    type: Type.STRING,
+                    enum: ["all_closed", "s1_open", "s2_open", "main_open"],
+                  },
+                  showPowerState: { type: Type.BOOLEAN },
+                  operator: { type: Type.STRING, enum: ["+", "-"] },
+                  leftCount: { type: Type.INTEGER },
+                  rightCount: { type: Type.INTEGER },
+                  chartTitle: { type: Type.STRING },
+                  chartItems: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        label: { type: Type.STRING },
+                        value: { type: Type.INTEGER },
+                      },
+                      required: ["label", "value"],
+                    },
+                  },
+                  iconKey: { type: Type.STRING },
+                  count: { type: Type.INTEGER },
+                  searchQuery: { type: Type.STRING },
+                },
+                required: ["kind"],
+              },
+            },
+          },
+        },
+        required: ["id_soal", "status", "temuan_logika_relevansi"],
+      },
+    },
+  },
+  required: ["auditItems"],
+};
