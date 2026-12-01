@@ -36,22 +36,32 @@ export async function runAgent1Syllabus(params: {
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
+  selectedTpCodes?: string[];
   sessionNumber: number;
   previousFeedback?: AdaptiveFeedbackBundle;
 }): Promise<SyllabusOutput> {
-  const { grade, subject, topicHint, sessionNumber, previousFeedback } = params;
+  const { grade, subject, topicHint, selectedTpCodes, sessionNumber, previousFeedback } = params;
+  const cleanTpCodes = Array.isArray(selectedTpCodes)
+    ? selectedTpCodes.map((c) => c.trim()).filter(Boolean)
+    : [];
 
-  // Optimasi Kecepatan: gunakan peta Kurikulum Merdeka lokal (0ms) untuk sesi standar tanpa topik kustom
+  // Gunakan peta Kurikulum Merdeka lokal (0ms) untuk sesi standar atau TP spesifik terpilih tanpa topik bebas.
   if (!topicHint?.trim() && !previousFeedback) {
-    return getCachedSyllabus(grade, subject);
+    return getCachedSyllabus(grade, subject, cleanTpCodes);
   }
 
   const cognitiveProfile = getGradeCognitiveProfile(grade);
+  const selectedPreset =
+    cleanTpCodes.length > 0 ? getCachedSyllabus(grade, subject, cleanTpCodes) : null;
 
   const agent1Prompt = JSON.stringify({
     grade,
     subject,
-    topicHint: topicHint?.trim() || "Topik inti semester berjalan yang paling relevan",
+    topicHint:
+      topicHint?.trim() ||
+      selectedPreset?.mainTopic ||
+      "Topik inti semester berjalan yang paling relevan",
+    selectedLearningObjectives: selectedPreset?.learningObjectives ?? null,
     sessionNumber,
     cognitiveProfile,
     adaptiveContextFromAgent4: previousFeedback
@@ -261,6 +271,7 @@ interface OrchestrateQuizParams {
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
+  selectedTpCodes?: string[];
   questionCount: number;
   sessionNumber: number;
   previousFeedback?: AdaptiveFeedbackBundle;
@@ -270,13 +281,21 @@ export async function orchestrateQuizGeneration(
   params: OrchestrateQuizParams
 ): Promise<QuizSessionPayload> {
   const startTime = Date.now();
-  const { grade, subject, topicHint, questionCount, sessionNumber, previousFeedback } =
-    params;
+  const {
+    grade,
+    subject,
+    topicHint,
+    selectedTpCodes,
+    questionCount,
+    sessionNumber,
+    previousFeedback,
+  } = params;
 
   const syllabus = await runAgent1Syllabus({
     grade,
     subject,
     topicHint,
+    selectedTpCodes,
     sessionNumber,
     previousFeedback,
   });

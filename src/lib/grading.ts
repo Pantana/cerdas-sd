@@ -5,33 +5,491 @@ import type {
   StudentSubmissionItem,
 } from "@/types/agents";
 
+const FILLER_PREFIXES = [
+  "jawabannya adalah",
+  "jawaban yang benar adalah",
+  "jawaban nya adalah",
+  "jawabannya",
+  "jawaban",
+  "hasilnya adalah",
+  "hasilnya",
+  "yaitu",
+  "adalah",
+  "itu",
+];
+
+// Kata bantu hitung yang tidak mengubah nilai angka (misal "5 buah" setara "5").
+const COUNT_CLASSIFIERS = new Set([
+  "buah",
+  "biji",
+  "butir",
+  "ekor",
+  "orang",
+  "anak",
+  "siswa",
+  "potong",
+  "batang",
+  "helai",
+  "lembar",
+  "pasang",
+  "keping",
+  "kotak",
+  "bungkus",
+  "botol",
+  "gelas",
+  "piring",
+  "buku",
+  "pensil",
+  "apel",
+  "jeruk",
+  "kue",
+  "permen",
+  "bola",
+  "bagian",
+  "rupiah",
+  "rp",
+]);
+
+const ID_UNITS: Record<string, number> = {
+  nol: 0,
+  kosong: 0,
+  satu: 1,
+  se: 1,
+  dua: 2,
+  tiga: 3,
+  empat: 4,
+  lima: 5,
+  enam: 6,
+  tujuh: 7,
+  delapan: 8,
+  sembilan: 9,
+  sepuluh: 10,
+  sebelas: 11,
+};
+
+const EN_UNITS: Record<string, number> = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+};
+
+const EN_TENS: Record<string, number> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+
+const FRACTION_PHRASES: Record<string, number> = {
+  setengah: 0.5,
+  seperdua: 0.5,
+  half: 0.5,
+  "one half": 0.5,
+  "a half": 0.5,
+  sepertiga: 1 / 3,
+  "one third": 1 / 3,
+  seperempat: 0.25,
+  quarter: 0.25,
+  "one quarter": 0.25,
+  "a quarter": 0.25,
+  seperlima: 0.2,
+  seperenam: 1 / 6,
+  seperdelapan: 0.125,
+  sepersepuluh: 0.1,
+};
+
 function normalizeText(value: string): string {
   return value
     .toLowerCase()
     .trim()
-    .replace(/[.,!?;:'"`]/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/['"`]/g, "")
+    .replace(/[?!;:]/g, " ")
+    // Pertahankan titik di antara digit (desimal "0.5" atau ribuan "5.000"), hapus titik kalimat.
+    .replace(/(?<!\d)\.(?!\d)/g, " ")
+    .replace(/\.(?=\s|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stripFillerPrefixes(text: string): string {
+  let cleaned = normalizeText(text);
+  for (const prefix of FILLER_PREFIXES) {
+    if (cleaned.startsWith(`${prefix} `)) {
+      cleaned = cleaned.slice(prefix.length).trim();
+    }
+  }
+  return cleaned;
+}
+
+function parseIndonesianIntegerWords(phrase: string): number | null {
+  const cleaned = phrase.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+
+  const tokens = cleaned.split(" ");
+  let total = 0;
+  let group = 0;
+  let pending = 0;
+  let matchedAny = false;
+
+  for (const token of tokens) {
+    if (token in ID_UNITS) {
+      pending += ID_UNITS[token];
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "belas") {
+      if (pending === 0 || pending > 9) return null;
+      group += pending + 10;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "puluh") {
+      if (pending === 0) return null;
+      group += pending * 10;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "seratus") {
+      group += 100;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "ratus") {
+      group += (pending === 0 ? 1 : pending) * 100;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "seribu") {
+      total += 1000;
+      group = 0;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "ribu") {
+      const chunk = group + pending;
+      total += (chunk === 0 ? 1 : chunk) * 1000;
+      group = 0;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "sejuta") {
+      total += 1_000_000;
+      group = 0;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    if (token === "juta") {
+      const chunk = group + pending;
+      total += (chunk === 0 ? 1 : chunk) * 1_000_000;
+      group = 0;
+      pending = 0;
+      matchedAny = true;
+      continue;
+    }
+
+    return null;
+  }
+
+  return matchedAny ? total + group + pending : null;
+}
+
+function parseEnglishIntegerWords(phrase: string): number | null {
+  const cleaned = phrase.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+
+  const tokens = cleaned.split(" ").filter((t) => t !== "and");
+  let total = 0;
+  let group = 0;
+  let pending = 0;
+  let matchedAny = false;
+
+  for (const token of tokens) {
+    if (token in EN_UNITS) {
+      pending += EN_UNITS[token];
+      matchedAny = true;
+    } else if (token in EN_TENS) {
+      group += EN_TENS[token];
+      matchedAny = true;
+    } else if (token === "hundred") {
+      group += (pending === 0 ? 1 : pending) * 100;
+      pending = 0;
+      matchedAny = true;
+    } else if (token === "thousand") {
+      const chunk = group + pending;
+      total += (chunk === 0 ? 1 : chunk) * 1000;
+      group = 0;
+      pending = 0;
+      matchedAny = true;
+    } else {
+      return null;
+    }
+  }
+
+  return matchedAny ? total + group + pending : null;
+}
+
+function parseWordNumber(phrase: string): number | null {
+  const clean = phrase.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+
+  if (clean in FRACTION_PHRASES) {
+    return FRACTION_PHRASES[clean];
+  }
+
+  // Pola pecahan kata seperti "tiga per empat" atau "2 per 5".
+  const perMatch = clean.match(/^(.+?)\s+per\s+(.+)$/);
+  if (perMatch) {
+    const num = parseNumericTokenOrWords(perMatch[1]);
+    const den = parseNumericTokenOrWords(perMatch[2]);
+    if (num !== null && den !== null && den !== 0) {
+      return num / den;
+    }
+  }
+
+  // Pola desimal kata seperti "nol koma lima" atau "dua koma lima".
+  const komaMatch = clean.match(/^(.+?)\s+(?:koma|point)\s+(.+)$/);
+  if (komaMatch) {
+    const whole = parseNumericTokenOrWords(komaMatch[1]);
+    const fracTokens = komaMatch[2].split(" ");
+    const fracDigits = fracTokens.map((t) => {
+      if (/^\d+$/.test(t)) return t;
+      if (t in ID_UNITS && ID_UNITS[t] <= 9) return String(ID_UNITS[t]);
+      if (t in EN_UNITS && EN_UNITS[t] <= 9) return String(EN_UNITS[t]);
+      return null;
+    });
+    if (whole !== null && fracDigits.every((d) => d !== null)) {
+      const parsed = Number(`${whole}.${fracDigits.join("")}`);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+  }
+
+  const idNum = parseIndonesianIntegerWords(clean);
+  if (idNum !== null) return idNum;
+
+  return parseEnglishIntegerWords(clean);
+}
+
+function parseNumericTokenOrWords(raw: string): number | null {
+  const s = raw.trim();
+  if (!s) return null;
+
+  // Pecahan angka: "1/2", "3 / 4"
+  const frac = s.match(/^(-?\d+(?:[.,]\d+)?)\s*\/\s*(-?\d+(?:[.,]\d+)?)$/);
+  if (frac) {
+    const a = Number(frac[1].replace(",", "."));
+    const b = Number(frac[2].replace(",", "."));
+    if (Number.isFinite(a) && Number.isFinite(b) && b !== 0) {
+      return a / b;
+    }
+  }
+
+  // Persen: "50%" -> 50 (dipakai langsung sebagai angka persen)
+  const pct = s.match(/^(-?\d+(?:[.,]\d+)?)\s*%$/);
+  if (pct) {
+    const n = Number(pct[1].replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Format ribuan Indonesia: "5.000", "12.500"
+  if (/^-?\d{1,3}(?:\.\d{3})+$/.test(s)) {
+    const n = Number(s.replace(/\./g, ""));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Angka desimal atau bulat standar: "5", "05", "5,5", "5.5"
+  if (/^-?\d+(?:[.,]\d+)?$/.test(s)) {
+    const n = Number(s.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  return parseWordNumber(s);
+}
+
+interface ParsedQuantity {
+  value: number;
+  unit: string | null;
 }
 
 /**
- * Heuristik persentase kemiripan kata (digunakan sebagai acuan awal / mode contoh)
- * ketika siswa menjawab uraian/isian singkat yang tidak persis sama dengan kunci.
+ * Mengekstrak nilai numerik dan satuan opsional dari jawaban angka maupun kata bilangan
+ * (contoh: "5", "lima", "5 buah", "lima apel", "Rp 5.000", "setengah", "12 cm").
+ */
+export function parseFlexibleQuantity(raw: string): ParsedQuantity | null {
+  const cleaned = stripFillerPrefixes(raw)
+    .replace(/^rp\.?\s*/i, "")
+    .replace(/,\s*00$/, "")
+    .trim();
+  if (!cleaned) return null;
+
+  const direct = parseNumericTokenOrWords(cleaned);
+  if (direct !== null) {
+    return { value: direct, unit: null };
+  }
+
+  // Pola angka/pecahan diikuti kata satuan di belakang, misal "5 buah" atau "12 cm".
+  const digitWithUnit = cleaned.match(
+    /^(-?\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|\d{1,3}(?:\.\d{3})+)\s+([a-z%²³]+(?:\s+[a-z]+)?)$/i
+  );
+  if (digitWithUnit) {
+    const val = parseNumericTokenOrWords(digitWithUnit[1]);
+    if (val !== null) {
+      const unitCandidate = digitWithUnit[2].toLowerCase().trim();
+      const unit = COUNT_CLASSIFIERS.has(unitCandidate) ? null : unitCandidate;
+      return { value: val, unit };
+    }
+  }
+
+  // Pola kata bilangan diikuti kata bantu/satuan, misal "lima buah" atau "dua belas cm".
+  const tokens = cleaned.split(" ");
+  for (let cut = tokens.length - 1; cut >= 1; cut -= 1) {
+    const left = tokens.slice(0, cut).join(" ");
+    const right = tokens.slice(cut).join(" ");
+    const val = parseWordNumber(left);
+    if (val !== null) {
+      const unit = COUNT_CLASSIFIERS.has(right) ? null : right;
+      return { value: val, unit };
+    }
+  }
+
+  return null;
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  const prev = Array.from({ length: n + 1 }, (_, j) => j);
+  const curr = new Array<number>(n + 1);
+
+  for (let i = 1; i <= m; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= n; j += 1) {
+      prev[j] = curr[j];
+    }
+  }
+  return prev[n];
+}
+
+/**
+ * Memeriksa kesetaraan jawaban secara fleksibel (tidak kaku exact string):
+ * - Setara nilai angka <-> kata bilangan Indonesia/Inggris & pecahan (misal "5" == "lima" == "five", "1/2" == "setengah" == "0,5")
+ * - Mengabaikan awalan umum ("jawabannya ...", "yaitu ...") dan kata bantu hitung ("buah", "apel")
+ * - Toleransi salah ketik ringan 1 huruf untuk kata non-angka >= 5 huruf
+ */
+export function isFlexibleEquivalent(
+  studentAnswer: string,
+  correctAnswer: string,
+  acceptedAnswers: string[] = []
+): boolean {
+  const normStudent = stripFillerPrefixes(studentAnswer);
+  if (!normStudent) return false;
+
+  const references = [correctAnswer, ...acceptedAnswers]
+    .map(stripFillerPrefixes)
+    .filter(Boolean);
+
+  // 1. Cocok langsung setelah normalisasi tanda baca & awalan kalimat.
+  for (const ref of references) {
+    if (normStudent === ref) return true;
+  }
+
+  // 2. Kesetaraan kuantitas angka/kata bilangan/pecahan.
+  const studentQty = parseFlexibleQuantity(studentAnswer);
+  if (studentQty !== null) {
+    for (const rawRef of [correctAnswer, ...acceptedAnswers]) {
+      const refQty = parseFlexibleQuantity(rawRef);
+      if (refQty === null) continue;
+
+      const sameNumber = Math.abs(studentQty.value - refQty.value) <= 1e-6;
+      const unitsCompatible =
+        !studentQty.unit || !refQty.unit || studentQty.unit === refQty.unit;
+      if (sameNumber && unitsCompatible) {
+        return true;
+      }
+    }
+    // Jika kedua sisi adalah bilangan tetapi nilainya berbeda (misal "enam" vs "5"), langsung tolak.
+    const refHasNumber = [correctAnswer, ...acceptedAnswers].some(
+      (r) => parseFlexibleQuantity(r) !== null
+    );
+    if (refHasNumber) return false;
+  }
+
+  // 3. Toleransi salah ketik ringan untuk jawaban teks non-bilangan.
+  for (const ref of references) {
+    if (ref.length >= 5 && !/\d/.test(ref) && !/\d/.test(normStudent)) {
+      const maxEdits = ref.length >= 9 ? 2 : 1;
+      if (levenshteinDistance(normStudent, ref) <= maxEdits) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Heuristik persentase kemiripan kata sebagai acuan awal ketika jawaban uraian
+ * belum setara penuh dan memerlukan evaluasi semantik oleh Agent 4.
  */
 export function estimateTextOverlapPercent(
   studentAnswer: string,
   correctAnswer: string,
   acceptedAnswers: string[] = []
 ): number {
-  const normStudent = normalizeText(studentAnswer);
+  const normStudent = stripFillerPrefixes(studentAnswer);
   if (!normStudent) return 0;
 
+  if (isFlexibleEquivalent(studentAnswer, correctAnswer, acceptedAnswers)) {
+    return 100;
+  }
+
   const references = [correctAnswer, ...acceptedAnswers]
-    .map(normalizeText)
+    .map(stripFillerPrefixes)
     .filter(Boolean);
 
   let best = 0;
   for (const ref of references) {
-    if (normStudent === ref) return 100;
     if (normStudent.includes(ref) || ref.includes(normStudent)) {
       const ratio =
         Math.min(normStudent.length, ref.length) /
@@ -58,11 +516,11 @@ export function estimateTextOverlapPercent(
 }
 
 /**
- * Penilaian awal deterministik untuk 5 format soal sebelum analisis Agent 4:
+ * Penilaian awal deterministik + fleksibel untuk 5 format soal sebelum analisis Agent 4:
  * - multiple_choice, true_false, story_problem (dengan opsi): 100% atau 0%.
- * - matching: nilai parsial akurat sesuai proporsi pasangan yang benar (misal 3/4 = 75%).
- * - short_answer / uraian terbuka: cocok persis = 100%, kosong = 0%, selain itu ditandai
- *   needsSemanticEvaluation=true agar Agent 4 menilai persentase kebenaran konsepnya (0-100%).
+ * - matching: nilai parsial sesuai proporsi pasangan yang benar.
+ * - short_answer / uraian terbuka: kesetaraan fleksibel ("5" == "lima", "1/2" == "setengah", typo ringan) = 100%,
+ *   kosong = 0%, selain itu ditandai needsSemanticEvaluation=true untuk penilaian semantik Agent 4.
  */
 export function gradeStudentSubmission(
   questions: GeneratedQuestion[],
@@ -79,7 +537,6 @@ export function gradeStudentSubmission(
   const items: DeterministicGradeItem[] = questions.map((q) => {
     const rawAnswer = answerMap.get(q.id);
 
-    // 1. Format Menjodohkan: hitung persentase parsial deterministik
     if (q.format === "matching" && q.matchingPairs && q.matchingPairs.length > 0) {
       const mapping =
         rawAnswer && typeof rawAnswer === "object" && !Array.isArray(rawAnswer)
@@ -126,7 +583,6 @@ export function gradeStudentSubmission(
 
     const answerStr = typeof rawAnswer === "string" ? rawAnswer.trim() : "";
 
-    // 2. Format Isian Singkat / Uraian Terbuka: dukung penilaian semantik parsial oleh Agent 4
     const isOpenText =
       q.format === "short_answer" ||
       ((q.format === "multiple_choice" || q.format === "story_problem") &&
@@ -134,10 +590,6 @@ export function gradeStudentSubmission(
 
     if (isOpenText) {
       const normalizedStudent = normalizeText(answerStr);
-      const validPool = new Set<string>([
-        normalizeText(q.correctAnswer),
-        ...(q.acceptedAnswers ?? []).map(normalizeText),
-      ]);
 
       if (!normalizedStudent) {
         return {
@@ -156,7 +608,7 @@ export function gradeStudentSubmission(
         };
       }
 
-      if (validPool.has(normalizedStudent)) {
+      if (isFlexibleEquivalent(answerStr, q.correctAnswer, q.acceptedAnswers)) {
         return {
           questionId: q.id,
           format: q.format,
@@ -173,7 +625,6 @@ export function gradeStudentSubmission(
         };
       }
 
-      // Tidak cocok persis tetapi berisi jawaban: estimasi awal + kirim ke Agent 4 untuk evaluasi semantik
       const heuristicPercent = estimateTextOverlapPercent(
         answerStr,
         q.correctAnswer,
@@ -202,7 +653,6 @@ export function gradeStudentSubmission(
       };
     }
 
-    // 3. Pilihan Ganda, Benar/Salah, Soal Cerita Beropsi: objektif 100% atau 0%
     const isCorrect =
       answerStr.length > 0 &&
       normalizeText(answerStr) === normalizeText(q.correctAnswer);

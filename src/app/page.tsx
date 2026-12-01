@@ -50,6 +50,7 @@ export default function HomePage() {
   const [grade, setGrade] = useState<GradeLevel>(4);
   const [subject, setSubject] = useState<SubjectName>("Matematika");
   const [topicHint, setTopicHint] = useState("");
+  const [selectedTpCodes, setSelectedTpCodes] = useState<string[]>([]);
   const [questionCount, setQuestionCount] = useState(5);
   const [sessionNumber, setSessionNumber] = useState(1);
 
@@ -202,6 +203,7 @@ export default function HomePage() {
         grade,
         subject,
         topicHint: topicHint.trim() || undefined,
+        selectedTpCodes: selectedTpCodes.length > 0 ? selectedTpCodes : undefined,
         questionCount,
         sessionNumber: opts.nextSessionNumber,
         previousFeedback: opts.feedback,
@@ -254,6 +256,7 @@ export default function HomePage() {
           grade,
           subject,
           topicHint: topicHint.trim() || undefined,
+          selectedTpCodes: selectedTpCodes.length > 0 ? selectedTpCodes : undefined,
           sessionNumber: opts.nextSessionNumber,
           previousFeedback: opts.feedback,
         });
@@ -321,6 +324,28 @@ export default function HomePage() {
       feedback: lastFeedback,
       startedAt: Date.now(),
     });
+  };
+
+  const handleChangeGrade = (nextGrade: GradeLevel) => {
+    const prevPhase = grade <= 2 ? "A" : grade <= 4 ? "B" : "C";
+    const nextPhase = nextGrade <= 2 ? "A" : nextGrade <= 4 ? "B" : "C";
+    setGrade(nextGrade);
+    if (prevPhase !== nextPhase) {
+      setSelectedTpCodes([]);
+    }
+  };
+
+  const handleChangeSubject = (nextSubject: SubjectName) => {
+    setSubject(nextSubject);
+    if (nextSubject !== subject) {
+      setSelectedTpCodes([]);
+    }
+  };
+
+  const handleToggleTpCode = (code: string) => {
+    setSelectedTpCodes((prev) =>
+      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code]
+    );
   };
 
   const handleStartInitial = (forceDemo = false) => {
@@ -457,10 +482,13 @@ export default function HomePage() {
             grade={grade}
             subject={subject}
             topicHint={topicHint}
+            selectedTpCodes={selectedTpCodes}
             questionCount={questionCount}
-            onChangeGrade={setGrade}
-            onChangeSubject={setSubject}
+            onChangeGrade={handleChangeGrade}
+            onChangeSubject={handleChangeSubject}
             onChangeTopicHint={setTopicHint}
+            onToggleTpCode={handleToggleTpCode}
+            onClearTpCodes={() => setSelectedTpCodes([])}
             onChangeQuestionCount={setQuestionCount}
             onStart={handleStartInitial}
           />

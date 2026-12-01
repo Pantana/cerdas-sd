@@ -263,6 +263,7 @@ export interface GenerateQuizRequest {
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
+  selectedTpCodes?: string[];
   questionCount?: number;
   sessionNumber?: number;
   previousFeedback?: AdaptiveFeedbackBundle;

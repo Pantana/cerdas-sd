@@ -1,4 +1,5 @@
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
+import { getCachedSyllabus } from "@/lib/curriculum-cache";
 import type {
   AdaptiveFeedbackBundle,
   CurriculumPhase,
@@ -60,10 +61,15 @@ export function buildDemoQuizSession(
   grade: GradeLevel,
   subject: SubjectName,
   sessionNumber: number,
-  previousFeedback?: AdaptiveFeedbackBundle
+  previousFeedback?: AdaptiveFeedbackBundle,
+  selectedTpCodes?: string[]
 ): QuizSessionPayload {
   const mode = previousFeedback?.feedbackForAgent2.mode ?? "normal";
   const isLowerGrade = grade <= 2;
+  const cachedSyllabus =
+    selectedTpCodes && selectedTpCodes.length > 0
+      ? getCachedSyllabus(grade, subject, selectedTpCodes)
+      : null;
 
   const adaptiveLabel =
     mode === "remedial"
@@ -81,7 +87,7 @@ export function buildDemoQuizSession(
       grade,
       subject,
       isDemoMode: true,
-      syllabus: {
+      syllabus: cachedSyllabus ?? {
         grade,
         phase: getPhase(grade),
         subject,
@@ -233,7 +239,7 @@ export function buildDemoQuizSession(
     grade,
     subject,
     isDemoMode: true,
-    syllabus: {
+    syllabus: cachedSyllabus ?? {
       grade,
       phase: getPhase(grade),
       subject,

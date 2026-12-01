@@ -23,6 +23,7 @@ interface StepRequestBody {
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
+  selectedTpCodes?: string[];
   questionCount?: number;
   sessionNumber?: number;
   previousFeedback?: AdaptiveFeedbackBundle;
@@ -68,11 +69,12 @@ export async function POST(request: Request) {
 
     switch (body.step) {
       case "prepare": {
-        // Gabungkan Agent 1 (instan lokal untuk sesi standar) + Agent 2 dalam 1 panggilan cepat
+        // Gabungkan Agent 1 (instan lokal untuk sesi standar/TP terpilih) + Agent 2 dalam 1 panggilan cepat
         const syllabus = await runAgent1Syllabus({
           grade,
           subject,
           topicHint: body.topicHint,
+          selectedTpCodes: body.selectedTpCodes,
           sessionNumber,
           previousFeedback: body.previousFeedback,
         });
@@ -90,6 +92,7 @@ export async function POST(request: Request) {
           grade,
           subject,
           topicHint: body.topicHint,
+          selectedTpCodes: body.selectedTpCodes,
           sessionNumber,
           previousFeedback: body.previousFeedback,
         });

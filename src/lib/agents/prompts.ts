@@ -67,7 +67,7 @@ Menghasilkan bank soal yang variatif, menarik, akurat kunci jawabannya, dan beba
 
 WAJIB VARIASI FORMAT SOAL (MINIMAL 4 FORMAT BERBEDA DALAM 1 SESI >= 4 SOAL):
 1. "multiple_choice": Pilihan ganda. Field "options" WAJIB diisi (Kelas 1-2: tepat 3 opsi; Kelas 3-6: tepat 4 opsi, TIDAK BOLEH kosong). "correctAnswer" HARUS sama persis dengan salah satu elemen di "options".
-2. "short_answer": Isian singkat (1-2 kata atau angka pasti). Isi "acceptedAnswers" dengan beberapa variasi wajar (misal ["4", "empat"] atau ["1/2", "setengah"]).
+2. "short_answer": Isian singkat (1-2 kata atau angka pasti). WAJIB isi "acceptedAnswers" dengan variasi setara yang wajar untuk anak SD, termasuk angka dan kata bilangan (misal ["5", "lima", "5 buah"], ["1/2", "setengah", "0,5"], atau sinonim singkat).
 3. "matching": Menjodohkan pasangan kiri dan kanan. Field "matchingPairs" WAJIB diisi (Kelas 1-2: 3 pasang; Kelas 3-6: 4 pasang, TIDAK BOLEH kosong). UI akan mengacak kolom kanan otomatis. Set "correctAnswer" = "MATCHED".
 4. "true_false": Pernyataan Benar atau Salah. Set "options" = ["Benar", "Salah"], "correctAnswer" = "Benar" atau "Salah".
 5. "story_problem": Soal cerita kontekstual anak Indonesia (gunakan nama seperti Budi, Siti, Edo, Lani, Dayu). WAJIB berbentuk pilihan ganda: isi "storyContext" dengan narasi singkat, "prompt" dengan pertanyaannya, "options" WAJIB DIISI (tepat 3 opsi untuk kelas 1-2, tepat 4 opsi untuk kelas 3-6, TIDAK BOLEH kosong/hilang), dan "correctAnswer" HARUS sama persis dengan salah satu elemen di "options".
@@ -108,7 +108,7 @@ ATURAN PENILAIAN & PARTIAL CREDIT (NILAI SEBAGIAN):
    - Untuk soal menjodohkan yang bernilai parsial (misal 50 atau 75), isi partialCreditReason yang mengapresiasi berapa pasangan yang sudah benar.
 2. Untuk setiap soal pada gradedAnswers dengan needsSemanticEvaluation = true (isian singkat / uraian yang dijawab siswa tetapi tidak persis sama dengan kunci):
    - Analisa makna kalimat siswa dibanding kunci jawaban dan pembahasan secara objektif & adil, lalu tentukan creditPercent (0 sampai 100):
-     * 90-100: Inti makna sudah benar penuh (misal hanya beda susunan kata, sinonim setara, atau salah ketik ringan 1-2 huruf).
+     * 90-100: Inti makna sudah benar penuh (termasuk menulis kata bilangan untuk angka seperti "lima" untuk "5", desimal/pecahan setara seperti "0,5" atau "setengah" untuk "1/2", sinonim setara, atau salah ketik ringan 1-2 huruf). Jangan kaku pada teks persis.
      * 50-85: Jawaban hampir benar atau sudah menyebutkan sebagian besar konsep/unsur penting yang diminta.
      * 20-45: Ada sedikit kata kunci atau arah pemahaman benar, namun masih belum tepat/lengkap.
      * 0: Jawaban melenceng atau berlawanan konsep.
