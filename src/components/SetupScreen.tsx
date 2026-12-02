@@ -3,17 +3,21 @@
 import React from "react";
 import {
   Activity,
+  Award,
   BookMarked,
   BookOpen,
   Building2,
   Calculator,
   Drama,
+  FileText,
+  Flame,
   FlaskConical,
   Globe,
   HeartHandshake,
   Info,
   Languages,
   Landmark,
+  Lock,
   Music,
   Palette,
   Play,
@@ -21,6 +25,8 @@ import {
   ScrollText,
   ShieldCheck,
   Sparkles,
+  Star,
+  UserRound,
 } from "lucide-react";
 import {
   getSubjectsForSelection,
@@ -30,14 +36,24 @@ import {
 } from "@/lib/curriculum-catalog";
 import { getAvailableObjectives } from "@/lib/curriculum-cache";
 import type { GradeLevel, SchoolTrack, SubjectName } from "@/types/agents";
+import type { StudentProfile } from "@/types/student";
 
 interface SetupScreenProps {
+  studentName: string;
+  studentNameError?: string | null;
+  studentProfile?: StudentProfile | null;
+  badgeCount?: number;
   schoolTrack: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   topicHint: string;
   questionCount: number;
   selectionNotice?: string | null;
+  classSyncNotice?: string | null;
+  isClassLocked?: boolean;
+  onUnlockClassRequest?: () => void;
+  onChangeStudentName: (name: string) => void;
+  onOpenMyReport?: () => void;
   onChangeSchoolTrack: (track: SchoolTrack) => void;
   onChangeGrade: (grade: GradeLevel) => void;
   onChangeSubject: (subject: SubjectName) => void;
@@ -82,12 +98,21 @@ const SUBJECT_ICONS: Record<SubjectName, IconComp> = {
 };
 
 export default function SetupScreen({
+  studentName,
+  studentNameError,
+  studentProfile,
+  badgeCount = 0,
   schoolTrack,
   grade,
   subject,
   topicHint,
   questionCount,
   selectionNotice,
+  classSyncNotice,
+  isClassLocked = false,
+  onUnlockClassRequest,
+  onChangeStudentName,
+  onOpenMyReport,
   onChangeSchoolTrack,
   onChangeGrade,
   onChangeSubject,
@@ -225,6 +250,80 @@ export default function SetupScreen({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <section className="lg:col-span-5 card-soft p-5 space-y-5">
+          {/* Identitas Siswa Tanpa Login Email */}
+          <div className="space-y-2 pb-4 border-b border-slate-200">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="student-full-name"
+                className="font-display text-lg font-bold text-slate-900 inline-flex items-center gap-2"
+              >
+                <UserRound className="w-5 h-5 text-sky-800" aria-hidden="true" />
+                Nama Lengkap Siswa
+              </label>
+              <span className="text-[11px] font-extrabold text-rose-900 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                Wajib
+              </span>
+            </div>
+            <input
+              id="student-full-name"
+              type="text"
+              required
+              autoComplete="name"
+              value={studentName}
+              onChange={(e) => onChangeStudentName(e.target.value)}
+              placeholder="Contoh: Aisyah Putri Rahma"
+              aria-invalid={Boolean(studentNameError)}
+              className={`w-full min-h-[48px] px-4 rounded-xl border-2 bg-white text-sm sm:text-base font-bold text-slate-900 placeholder:text-slate-500 focus:border-sky-700 ${
+                studentNameError ? "border-rose-600 bg-rose-50/40" : "border-slate-500"
+              }`}
+            />
+            {studentNameError ? (
+              <p role="alert" className="text-xs font-bold text-rose-800">
+                {studentNameError}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-700">
+                Tanpa login email. Gunakan nama lengkap yang sama agar bintang, lencana, dan rapor
+                digital otomatis terhubung.
+              </p>
+            )}
+
+            {studentProfile && (
+              <div className="pt-1 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sunny/70 border border-amber-400 px-3 py-2 text-xs font-extrabold text-slate-900">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-1">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700" aria-hidden="true" />
+                      {studentProfile.total_stars} Bintang
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Flame className="w-3.5 h-3.5 text-orange-700" aria-hidden="true" />
+                      Streak {studentProfile.current_streak} Hr
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5 text-sky-800" aria-hidden="true" />
+                      {badgeCount} Lencana
+                    </span>
+                  </div>
+                  {onOpenMyReport && (
+                    <button
+                      type="button"
+                      onClick={onOpenMyReport}
+                      className="inline-flex items-center gap-1 text-sky-900 underline font-extrabold"
+                    >
+                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                      Rapor Digital
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs font-semibold text-sky-950 bg-skysoft border border-sky-200 rounded-lg px-3 py-1.5">
+                  Profil terdaftar: <strong>{studentProfile.school_track} Kelas {studentProfile.grade}</strong>.
+                  {classSyncNotice ? ` ${classSyncNotice}` : ""}
+                </p>
+              </div>
+            )}
+          </div>
+
           {/* Pilihan Jalur SD vs MI */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -232,16 +331,40 @@ export default function SetupScreen({
                 1. Pilih Jalur &amp; Kelas
               </h2>
               <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-300">
-                {schoolTrack} Kelas 1–6
+                {isClassLocked ? `Dikunci: ${schoolTrack} Kelas ${grade}` : `${schoolTrack} Kelas 1-6`}
               </span>
             </div>
+
+            {isClassLocked && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-mintsoft border-2 border-emerald-500 text-xs text-emerald-950"
+              >
+                <div className="flex items-start gap-2 font-bold">
+                  <Lock className="w-4 h-4 text-emerald-800 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Link ini mengunci latihan khusus untuk <strong>{trackLabel} Kelas {grade}</strong> agar siswa tidak salah memilih kelas.
+                  </span>
+                </div>
+                {onUnlockClassRequest && (
+                  <button
+                    type="button"
+                    onClick={onUnlockClassRequest}
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg bg-white border border-emerald-700 text-emerald-950 font-extrabold hover:bg-emerald-50"
+                  >
+                    Buka Kunci
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Pilih jalur sekolah">
               <button
                 type="button"
                 aria-pressed={schoolTrack === "SD"}
+                disabled={isClassLocked && schoolTrack !== "SD"}
                 onClick={() => onChangeSchoolTrack("SD")}
-                className={`btn-touch flex items-center justify-center gap-2 px-3 py-2.5 border-2 text-sm ${
+                className={`btn-touch flex items-center justify-center gap-2 px-3 py-2.5 border-2 text-sm disabled:opacity-45 disabled:cursor-not-allowed ${
                   schoolTrack === "SD"
                     ? "bg-sky-700 border-sky-800 text-white shadow-playful-sky"
                     : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft"
@@ -253,8 +376,9 @@ export default function SetupScreen({
               <button
                 type="button"
                 aria-pressed={schoolTrack === "MI"}
+                disabled={isClassLocked && schoolTrack !== "MI"}
                 onClick={() => onChangeSchoolTrack("MI")}
-                className={`btn-touch flex items-center justify-center gap-2 px-3 py-2.5 border-2 text-sm ${
+                className={`btn-touch flex items-center justify-center gap-2 px-3 py-2.5 border-2 text-sm disabled:opacity-45 disabled:cursor-not-allowed ${
                   schoolTrack === "MI"
                     ? "bg-emerald-700 border-emerald-800 text-white shadow-playful-mint"
                     : "bg-white border-slate-500 text-slate-900 hover:border-emerald-700 hover:bg-mintsoft"
@@ -270,13 +394,15 @@ export default function SetupScreen({
           <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-3 gap-2.5">
             {GRADES.map((g) => {
               const selected = grade === g.value;
+              const lockedOut = isClassLocked && !selected;
               return (
                 <button
                   key={g.value}
                   type="button"
                   aria-pressed={selected}
+                  disabled={lockedOut}
                   onClick={() => onChangeGrade(g.value)}
-                  className={`btn-touch flex flex-col items-center justify-center p-3 border-2 text-center ${
+                  className={`btn-touch flex flex-col items-center justify-center p-3 border-2 text-center disabled:opacity-40 disabled:cursor-not-allowed ${
                     selected
                       ? "bg-sky-700 border-sky-800 text-white shadow-playful-sky"
                       : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft"

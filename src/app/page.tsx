@@ -1,16 +1,37 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import { AlertCircle, GraduationCap, RotateCcw } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  FileText,
+  GraduationCap,
+  RotateCcw,
+  Shield,
+  UserRoundCheck,
+} from "lucide-react";
 import SetupScreen from "@/components/SetupScreen";
 import AgentProgressLoader from "@/components/AgentProgressLoader";
 import MaterialBriefCard from "@/components/MaterialBriefCard";
 import QuizWorkspace from "@/components/QuizWorkspace";
 import EvaluationReport from "@/components/EvaluationReport";
+import DigitalReportView from "@/components/DigitalReportView";
+import TeacherDashboard from "@/components/TeacherDashboard";
 import {
   buildScopeKey,
   getFallbackValidSubject,
 } from "@/lib/curriculum-catalog";
+import {
+  buildDigitalReport,
+  clearActiveStudent,
+  getLocalStudentBadges,
+  getLocalStudentProfile,
+  lookupStudentProfile,
+  normalizeDisplayName,
+  readActiveStudent,
+  recordQuizAttempt,
+  toStudentKey,
+  upsertStudentProfile,
+} from "@/lib/student-store";
 import type {
   AdaptiveFeedbackBundle,
   EvaluationReportOutput,
@@ -27,6 +48,11 @@ import type {
   SyllabusOutput,
   VisualIllustration,
 } from "@/types/agents";
+import type {
+  DigitalReportSummary,
+  StudentBadgeRecord,
+  StudentProfile,
+} from "@/types/student";
 
 type AppStage =
   | "setup"
@@ -34,7 +60,9 @@ type AppStage =
   | "material"
   | "quiz"
   | "evaluating"
-  | "report";
+  | "report"
+  | "student-report"
+  | "teacher";
 
 async function safeParseJson<T>(res: Response): Promise<T> {
   const raw = await res.text();
@@ -54,18 +82,36 @@ async function safeParseJson<T>(res: Response): Promise<T> {
 
 export default function HomePage() {
   const [stage, setStage] = useState<AppStage>("setup");
+  const [studentName, setStudentName] = useState("");
+  const [studentNameError, setStudentNameError] = useState<string | null>(null);
+  const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
+  const [badgeCount, setBadgeCount] = useState(0);
+  const [newlyEarnedBadges, setNewlyEarnedBadges] = useState<StudentBadgeRecord[]>([]);
+  const [digitalReport, setDigitalReport] = useState<DigitalReportSummary | null>(null);
+  const [loadingDigitalReport, setLoadingDigitalReport] = useState(false);
+
   const [schoolTrack, setSchoolTrack] = useState<SchoolTrack>("SD");
   const [grade, setGrade] = useState<GradeLevel>(4);
   const [subject, setSubject] = useState<SubjectName>("Matematika");
   const [topicHint, setTopicHint] = useState("");
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+  const [classSyncNotice, setClassSyncNotice] = useState<string | null>(null);
+  const [isClassLocked, setIsClassLocked] = useState(false);
+  const [pendingClassChange, setPendingClassChange] = useState<{
+    schoolTrack: SchoolTrack;
+    grade: GradeLevel;
+  } | null>(null);
+  const [confirmedOverrideScope, setConfirmedOverrideScope] = useState<string | null>(null);
   const [questionCount, setQuestionCount] = useState(5);
   const [sessionNumber, setSessionNumber] = useState(1);
 
-  const handleChangeSchoolTrack = (nextTrack: SchoolTrack) => {
+  const syncedProfileKeyRef = useRef<string | null>(null);
+
+  const applyTrackAndGrade = (nextTrack: SchoolTrack, nextGrade: GradeLevel) => {
     setSchoolTrack(nextTrack);
+    setGrade(nextGrade);
     setLastFeedback(undefined);
-    const resolved = getFallbackValidSubject(nextTrack, grade, subject);
+    const resolved = getFallbackValidSubject(nextTrack, nextGrade, subject);
     if (resolved.changed) {
       setSubject(resolved.subject);
       setTopicHint("");
@@ -77,19 +123,205 @@ export default function HomePage() {
     }
   };
 
-  const handleChangeGrade = (nextGrade: GradeLevel) => {
+  // Pulihkan parameter URL (?track=SD&grade=1&lock=1) serta sesi siswa aktif di browser
+  useEffect(() => {
+    let urlLocked = false;
+    let urlTrack: SchoolTrack | null = null;
+    let urlGrade: GradeLevel | null = null;
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const rawTrack = (params.get("track") || "").trim().toUpperCase();
+      const rawGrade = Number(params.get("grade"));
+      const rawLock = (params.get("lock") || "").trim().toLowerCase();
+
+      if (rawTrack === "SD" || rawTrack === "MI") {
+        urlTrack = rawTrack;
+      }
+      if (Number.isInteger(rawGrade) && rawGrade >= 1 && rawGrade <= 6) {
+        urlGrade = rawGrade as GradeLevel;
+      }
+      if (rawLock === "1" || rawLock === "true") {
+        urlLocked = true;
+      }
+    }
+
+    const saved = readActiveStudent();
+    if (saved) {
+      setStudentName(saved.display_name);
+      const localProfile = getLocalStudentProfile(saved.student_key);
+      setStudentProfile(localProfile);
+      setBadgeCount(getLocalStudentBadges(saved.student_key).length);
+      syncedProfileKeyRef.current = saved.student_key;
+    }
+
+    const nextTrack: SchoolTrack = urlTrack ?? saved?.school_track ?? "SD";
+    const nextGrade: GradeLevel = urlGrade ?? saved?.grade ?? 4;
+    setSchoolTrack(nextTrack);
     setGrade(nextGrade);
-    setLastFeedback(undefined);
-    const resolved = getFallbackValidSubject(schoolTrack, nextGrade, subject);
+    if (urlLocked) {
+      setIsClassLocked(true);
+    }
+
+    const resolved = getFallbackValidSubject(nextTrack, nextGrade, "Matematika");
     if (resolved.changed) {
       setSubject(resolved.subject);
-      setTopicHint("");
-      setSelectionNotice(
-        `${resolved.reason} Pilihan otomatis dipindahkan ke ${resolved.subject}.`
-      );
-    } else {
-      setSelectionNotice(null);
     }
+  }, []);
+
+  // Deteksi profil siswa terdaftar dari Supabase saat mengetik nama (debounced) agar kelas otomatis cocok
+  useEffect(() => {
+    const key = toStudentKey(studentName);
+    if (key.length < 2) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void lookupStudentProfile(key).then((found) => {
+        if (cancelled || !found) return;
+        setStudentProfile(found);
+        setBadgeCount(getLocalStudentBadges(found.student_key).length);
+
+        if (!isClassLocked && syncedProfileKeyRef.current !== found.student_key) {
+          syncedProfileKeyRef.current = found.student_key;
+          setConfirmedOverrideScope(null);
+          setSchoolTrack(found.school_track);
+          setGrade(found.grade);
+          setClassSyncNotice(
+            `Kelas otomatis disesuaikan ke ${found.school_track} Kelas ${found.grade}.`
+          );
+          const resolved = getFallbackValidSubject(found.school_track, found.grade, subject);
+          if (resolved.changed) {
+            setSubject(resolved.subject);
+            setTopicHint("");
+          }
+        }
+      });
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [studentName, isClassLocked, subject]);
+
+  // Tutup dialog konfirmasi pindah kelas saat menekan tombol Escape
+  useEffect(() => {
+    if (!pendingClassChange) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPendingClassChange(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingClassChange]);
+
+  const handleChangeStudentName = (raw: string) => {
+    setStudentName(raw);
+    setClassSyncNotice(null);
+    if (studentNameError && normalizeDisplayName(raw).length >= 2) {
+      setStudentNameError(null);
+    }
+    const key = toStudentKey(raw);
+    if (key.length >= 2) {
+      const localProfile = getLocalStudentProfile(key);
+      setStudentProfile(localProfile);
+      setBadgeCount(getLocalStudentBadges(key).length);
+      if (localProfile && !isClassLocked && syncedProfileKeyRef.current !== localProfile.student_key) {
+        syncedProfileKeyRef.current = localProfile.student_key;
+        setConfirmedOverrideScope(null);
+        applyTrackAndGrade(localProfile.school_track, localProfile.grade);
+        setClassSyncNotice(
+          `Kelas otomatis disesuaikan ke ${localProfile.school_track} Kelas ${localProfile.grade}.`
+        );
+      }
+    } else {
+      syncedProfileKeyRef.current = null;
+      setConfirmedOverrideScope(null);
+      setStudentProfile(null);
+      setBadgeCount(0);
+    }
+  };
+
+  const handleSwitchStudent = () => {
+    runTokenRef.current += 1;
+    clearActiveStudent();
+    syncedProfileKeyRef.current = null;
+    setConfirmedOverrideScope(null);
+    setClassSyncNotice(null);
+    setPendingClassChange(null);
+    setStudentName("");
+    setStudentNameError(null);
+    setStudentProfile(null);
+    setBadgeCount(0);
+    setNewlyEarnedBadges([]);
+    setDigitalReport(null);
+    setSession(null);
+    setReport(null);
+    setLastFeedback(undefined);
+    setSessionNumber(1);
+    setErrorMsg(null);
+    setStage("setup");
+  };
+
+  const handleOpenMyDigitalReport = async () => {
+    const cleanName = normalizeDisplayName(studentName);
+    if (cleanName.length < 2) {
+      setStudentNameError("Isi Nama Lengkap Siswa dulu untuk melihat Rapor Digitalmu.");
+      setStage("setup");
+      return;
+    }
+
+    setErrorMsg(null);
+    setLoadingDigitalReport(true);
+    setStage("student-report");
+    try {
+      const summary = await buildDigitalReport(toStudentKey(cleanName), {
+        displayName: cleanName,
+        schoolTrack,
+        grade,
+      });
+      setDigitalReport(summary);
+      if (summary) {
+        setStudentProfile(summary.student);
+        setBadgeCount(summary.badges.length);
+      }
+    } finally {
+      setLoadingDigitalReport(false);
+    }
+  };
+
+  const requestClassChange = (nextTrack: SchoolTrack, nextGrade: GradeLevel) => {
+    if (isClassLocked) return;
+    if (nextTrack === schoolTrack && nextGrade === grade) return;
+
+    const targetScope = `${nextTrack}-${nextGrade}`;
+    const differsFromRegistered =
+      studentProfile &&
+      (studentProfile.school_track !== nextTrack || studentProfile.grade !== nextGrade);
+
+    if (differsFromRegistered && confirmedOverrideScope !== targetScope) {
+      setPendingClassChange({ schoolTrack: nextTrack, grade: nextGrade });
+      return;
+    }
+
+    setClassSyncNotice(null);
+    applyTrackAndGrade(nextTrack, nextGrade);
+  };
+
+  const handleConfirmClassChange = () => {
+    if (!pendingClassChange) return;
+    const { schoolTrack: nextTrack, grade: nextGrade } = pendingClassChange;
+    setConfirmedOverrideScope(`${nextTrack}-${nextGrade}`);
+    setPendingClassChange(null);
+    setClassSyncNotice(null);
+    applyTrackAndGrade(nextTrack, nextGrade);
+  };
+
+  const handleChangeSchoolTrack = (nextTrack: SchoolTrack) => {
+    requestClassChange(nextTrack, grade);
+  };
+
+  const handleChangeGrade = (nextGrade: GradeLevel) => {
+    requestClassChange(schoolTrack, nextGrade);
   };
 
   const handleChangeSubject = (nextSubject: SubjectName) => {
@@ -416,7 +648,28 @@ export default function HomePage() {
   };
 
   const handleStartInitial = (forceDemo = false) => {
+    const cleanName = normalizeDisplayName(studentName);
+    if (cleanName.length < 2) {
+      setStudentNameError("Nama Lengkap Siswa wajib diisi minimal 2 huruf sebelum mulai latihan.");
+      const el = document.getElementById("student-full-name");
+      el?.focus();
+      return;
+    }
+
+    setStudentName(cleanName);
+    setStudentNameError(null);
+    setNewlyEarnedBadges([]);
     setLastFeedback(undefined);
+
+    void upsertStudentProfile({
+      displayName: cleanName,
+      schoolTrack,
+      grade,
+    }).then((profile) => {
+      setStudentProfile(profile);
+      setBadgeCount(getLocalStudentBadges(profile.student_key).length);
+    });
+
     void startSession({
       nextSessionNumber: 1,
       feedback: undefined,
@@ -452,8 +705,29 @@ export default function HomePage() {
 
       setReport(data);
 
+      // Catat hasil tes, bintang, streak harian, dan lencana ke profil student_key (localStorage + Supabase)
+      try {
+        const cleanName = normalizeDisplayName(studentName) || "Siswa Cerdas";
+        const recorded = await recordQuizAttempt({
+          displayName: cleanName,
+          schoolTrack: session.schoolTrack,
+          grade: session.grade,
+          subject: session.subject,
+          sessionNumber: session.sessionNumber,
+          report: data,
+          questions: session.questions,
+        });
+        setStudentProfile(recorded.profile);
+        setNewlyEarnedBadges(recorded.newlyEarnedBadges);
+        setBadgeCount(recorded.allBadges.length);
+      } catch {
+        // Jangan pernah gagalkan penampilan rapor anak jika penyimpanan eksternal bermasalah
+      }
+
       setLastFeedback({
-        scopeKey: session.scopeKey || buildScopeKey(session.schoolTrack, session.grade, session.subject),
+        scopeKey:
+          session.scopeKey ||
+          buildScopeKey(session.schoolTrack, session.grade, session.subject),
         fromSessionNumber: session.sessionNumber,
         previousScore: data.score,
         feedbackForAgent2: data.feedbackForAgent2,
@@ -491,17 +765,47 @@ export default function HomePage() {
     setErrorMsg(null);
   };
 
+  const handleBackFromTeacher = () => {
+    // Sinkronkan ulang state lokal setelah guru melakukan hapus/reset atau ubah kelas siswa
+    const active = readActiveStudent();
+    if (!active) {
+      syncedProfileKeyRef.current = null;
+      setStudentName("");
+      setStudentProfile(null);
+      setBadgeCount(0);
+    } else {
+      const localProfile = getLocalStudentProfile(active.student_key);
+      setStudentName(active.display_name);
+      setStudentProfile(localProfile);
+      setBadgeCount(getLocalStudentBadges(active.student_key).length);
+      if (!isClassLocked) {
+        applyTrackAndGrade(active.school_track, active.grade);
+      }
+    }
+    handleResetHome();
+  };
+
+  const handleUnlockClassFromSetup = () => {
+    setIsClassLocked(false);
+    setSelectionNotice("Kunci kelas dibuka. Pastikan siswa memilih kelas yang benar sebelum mulai.");
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("lock");
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Navbar Solid (tanpa backdrop-blur berlebih) */}
-      <header className="sticky top-0 z-30 bg-cream border-b-2 border-slate-200">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      {/* Navbar Solid (tersembunyi otomatis saat mode cetak) */}
+      <header className="no-print sticky top-0 z-30 bg-cream border-b-2 border-slate-200">
+        <div className="max-w-5xl mx-auto px-3 sm:px-4 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={handleResetHome}
             className="flex items-center gap-2.5 text-left"
           >
-            <span className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center">
+            <span className="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center shrink-0">
               <GraduationCap className="w-6 h-6" aria-hidden="true" />
             </span>
             <div>
@@ -514,22 +818,50 @@ export default function HomePage() {
             </div>
           </button>
 
-          <div className="flex items-center gap-2">
-            {session && stage !== "setup" && (
-              <span className="hidden sm:inline-block text-xs font-extrabold px-2.5 py-1 rounded-md bg-skysoft text-sky-900 border border-sky-300">
-                {session.schoolTrack} Kelas {session.grade} · {session.subject}
-              </span>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {normalizeDisplayName(studentName).length >= 2 && stage !== "teacher" && (
+              <button
+                type="button"
+                onClick={handleSwitchStudent}
+                title="Ganti nama siswa yang sedang aktif"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-sunny hover:bg-amber-200 border border-amber-500 text-xs font-extrabold text-slate-900"
+              >
+                <UserRoundCheck className="w-3.5 h-3.5 text-amber-900 shrink-0" aria-hidden="true" />
+                <span className="max-w-[110px] truncate">{normalizeDisplayName(studentName)}</span>
+                <span className="text-[11px] underline text-amber-950">Ganti Siswa</span>
+              </button>
             )}
-            {session?.isDemoMode && stage !== "setup" && (
-              <span className="hidden sm:inline-block text-xs font-extrabold px-2.5 py-1 rounded-md bg-sunny text-slate-900 border border-amber-400">
-                Mode Contoh
-              </span>
+
+            {stage !== "teacher" && stage !== "student-report" && (
+              <button
+                type="button"
+                onClick={() => void handleOpenMyDigitalReport()}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-skysoft hover:bg-sky-200 border border-sky-300 text-xs font-extrabold text-sky-950"
+              >
+                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Rapor Saya</span>
+              </button>
             )}
+
+            {stage !== "teacher" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStage("teacher");
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-extrabold text-white"
+              >
+                <Shield className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                <span>Mode Guru</span>
+              </button>
+            )}
+
             {stage !== "setup" && (
               <button
                 type="button"
                 onClick={handleResetHome}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-white border-2 border-slate-300 text-xs font-extrabold text-slate-900 hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 text-xs font-extrabold text-slate-900 hover:bg-slate-100"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Beranda
@@ -544,7 +876,7 @@ export default function HomePage() {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-5 p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 flex items-start gap-2.5 text-sm font-semibold"
+            className="no-print mb-5 p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 flex items-start gap-2.5 text-sm font-semibold"
           >
             <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
@@ -553,12 +885,21 @@ export default function HomePage() {
 
         {stage === "setup" && (
           <SetupScreen
+            studentName={studentName}
+            studentNameError={studentNameError}
+            studentProfile={studentProfile}
+            badgeCount={badgeCount}
             schoolTrack={schoolTrack}
             grade={grade}
             subject={subject}
             topicHint={topicHint}
             questionCount={questionCount}
             selectionNotice={selectionNotice}
+            classSyncNotice={classSyncNotice}
+            isClassLocked={isClassLocked}
+            onUnlockClassRequest={() => setStage("teacher")}
+            onChangeStudentName={handleChangeStudentName}
+            onOpenMyReport={() => void handleOpenMyDigitalReport()}
             onChangeSchoolTrack={handleChangeSchoolTrack}
             onChangeGrade={handleChangeGrade}
             onChangeSubject={handleChangeSubject}
@@ -589,14 +930,17 @@ export default function HomePage() {
             isLoadingVisuals={isLoadingVisuals}
             onRetryQuestions={handleRetryQuestions}
             onStartQuiz={() => setStage("quiz")}
+            onCancelWrongClass={handleResetHome}
           />
         )}
 
         {stage === "quiz" && session && session.questions.length > 0 && (
           <QuizWorkspace
             session={session}
+            studentName={normalizeDisplayName(studentName)}
             isLoadingVisuals={isLoadingVisuals}
             onBackToMaterial={() => setStage("material")}
+            onCancelWrongClass={handleResetHome}
             onSubmitQuiz={handleSubmitQuiz}
           />
         )}
@@ -612,11 +956,107 @@ export default function HomePage() {
             grade={session.grade}
             subject={session.subject}
             sessionNumber={session.sessionNumber}
+            studentProfile={studentProfile}
+            newlyEarnedBadges={newlyEarnedBadges}
+            onOpenDigitalReport={() => void handleOpenMyDigitalReport()}
             onStartAdaptiveNext={handleStartAdaptiveNext}
             onBackHome={handleResetHome}
           />
         )}
+
+        {stage === "student-report" && (
+          loadingDigitalReport ? (
+            <div className="card-soft p-8 text-center text-sm font-bold text-sky-900">
+              Memuat Rapor Digital...
+            </div>
+          ) : digitalReport ? (
+            <DigitalReportView
+              report={digitalReport}
+              onClose={handleResetHome}
+              closeLabel="Kembali ke Beranda"
+            />
+          ) : (
+            <div className="card-soft p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-800">
+                Belum ada data rapor untuk nama siswa tersebut.
+              </p>
+              <button
+                type="button"
+                onClick={handleResetHome}
+                className="btn-touch px-5 bg-sky-700 text-white text-sm"
+              >
+                Mulai Latihan Pertama
+              </button>
+            </div>
+          )
+        )}
+
+        {stage === "teacher" && (
+          <TeacherDashboard
+            onBack={handleBackFromTeacher}
+            isClassLocked={isClassLocked}
+            onUnlockClass={handleUnlockClassFromSetup}
+          />
+        )}
       </main>
+
+      {/* Dialog Konfirmasi Pindah Kelas (Mencegah anak kelas 1 tidak sengaja pindah ke kelas 6) */}
+      {pendingClassChange && studentProfile && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="class-change-dialog-title"
+          onClick={() => setPendingClassChange(null)}
+        >
+          <div
+            className="card-soft max-w-md w-full p-5 sm:p-6 bg-white space-y-4 border-2 border-amber-500"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center px-2.5 py-1 rounded-lg bg-sunny border border-amber-400 text-xs font-extrabold text-amber-950">
+                Cek Pilihan Kelas
+              </div>
+              <h2
+                id="class-change-dialog-title"
+                className="font-display text-xl font-bold text-slate-900"
+              >
+                Pindah dari {studentProfile.school_track} Kelas {studentProfile.grade} ke{" "}
+                {pendingClassChange.schoolTrack} Kelas {pendingClassChange.grade}?
+              </h2>
+            </div>
+
+            <p className="text-sm text-slate-800 leading-relaxed">
+              Halo <strong>{studentProfile.display_name}</strong>, sebelumnya kamu tercatat di{" "}
+              <strong>
+                {studentProfile.school_track} Kelas {studentProfile.grade}
+              </strong>
+              .{" "}
+              {pendingClassChange.grade > studentProfile.grade
+                ? `Soal Kelas ${pendingClassChange.grade} lebih sulit dari Kelas ${studentProfile.grade}.`
+                : `Materi Kelas ${pendingClassChange.grade} berbeda dengan kelasmu saat ini.`}{" "}
+              Jika tidak sengaja tertekan, pilih tombol <strong>Tetap di Kelas {studentProfile.grade}</strong> ya!
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingClassChange(null)}
+                className="btn-touch flex-1 bg-sky-700 hover:bg-sky-800 text-white text-sm shadow-playful-sky"
+              >
+                Tetap di {studentProfile.school_track} Kelas {studentProfile.grade}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClassChange}
+                className="btn-touch px-4 bg-white border-2 border-slate-400 text-slate-900 hover:bg-slate-100 text-sm"
+              >
+                Ya, Pindah ke Kelas {pendingClassChange.grade}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

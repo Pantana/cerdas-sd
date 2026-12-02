@@ -22,6 +22,7 @@ interface MaterialBriefCardProps {
   isLoadingVisuals: boolean;
   onRetryQuestions: () => void;
   onStartQuiz: () => void;
+  onCancelWrongClass?: () => void;
 }
 
 const MODE_LABEL: Record<MaterialOutput["pedagogicalMode"], string> = {
@@ -43,19 +44,31 @@ export default function MaterialBriefCard({
   isLoadingVisuals,
   onRetryQuestions,
   onStartQuiz,
+  onCancelWrongClass,
 }: MaterialBriefCardProps) {
   return (
     <div className="space-y-5">
       {/* Header Materi */}
       <section className="card-soft p-5 sm:p-6 bg-skysoft/60 border-sky-200 space-y-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sky-800 text-white">
-            <BookOpenCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            {MODE_LABEL[material.pedagogicalMode]}
-          </span>
-          <span className="text-slate-800 bg-white px-3 py-1 rounded-lg border border-slate-300">
-            {syllabus.schoolTrack === "MI" ? "MI" : "SD"} · Sesi #{sessionNumber} ({syllabus.phase})
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-800 text-white">
+              <BookOpenCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              {MODE_LABEL[material.pedagogicalMode]}
+            </span>
+            <span className="text-slate-900 bg-white px-3 py-1.5 rounded-lg border-2 border-sky-300">
+              {syllabus.schoolTrack === "MI" ? "MI" : "SD"} · Kelas {syllabus.grade} · Sesi #{sessionNumber} ({syllabus.phase})
+            </span>
+          </div>
+          {onCancelWrongClass && (
+            <button
+              type="button"
+              onClick={onCancelWrongClass}
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border-2 border-amber-500 text-amber-950 font-extrabold"
+            >
+              Salah Kelas? Ganti
+            </button>
+          )}
         </div>
 
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">

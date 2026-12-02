@@ -713,8 +713,9 @@ export function gradeStudentSubmission(
 
   const items: DeterministicGradeItem[] = questions.map((q) => {
     const rawAnswer = answerMap.get(q.id);
+    const qFormat = q.format ?? q.type ?? "multiple_choice";
 
-    if (q.format === "matching" && q.matchingPairs && q.matchingPairs.length > 0) {
+    if (qFormat === "matching" && q.matchingPairs && q.matchingPairs.length > 0) {
       const mapping =
         rawAnswer && typeof rawAnswer === "object" && !Array.isArray(rawAnswer)
           ? rawAnswer
@@ -744,7 +745,7 @@ export function gradeStudentSubmission(
 
       return {
         questionId: q.id,
-        format: q.format,
+        format: qFormat,
         competencyCode: q.competencyCode,
         competencyName: q.competencyName,
         prompt: q.prompt,
@@ -761,8 +762,8 @@ export function gradeStudentSubmission(
     const answerStr = typeof rawAnswer === "string" ? rawAnswer.trim() : "";
 
     const isOpenText =
-      q.format === "short_answer" ||
-      ((q.format === "multiple_choice" || q.format === "story_problem") &&
+      qFormat === "short_answer" ||
+      ((qFormat === "multiple_choice" || qFormat === "story_problem") &&
         (!Array.isArray(q.options) || q.options.length === 0));
 
     if (isOpenText) {
@@ -771,7 +772,7 @@ export function gradeStudentSubmission(
       if (!normalizedStudent) {
         return {
           questionId: q.id,
-          format: q.format,
+          format: qFormat,
           competencyCode: q.competencyCode,
           competencyName: q.competencyName,
           prompt: q.prompt,
@@ -788,7 +789,7 @@ export function gradeStudentSubmission(
       if (isFlexibleEquivalent(answerStr, q.correctAnswer, q.acceptedAnswers, q.prompt)) {
         return {
           questionId: q.id,
-          format: q.format,
+          format: qFormat,
           competencyCode: q.competencyCode,
           competencyName: q.competencyName,
           prompt: q.prompt,
@@ -817,7 +818,7 @@ export function gradeStudentSubmission(
 
       return {
         questionId: q.id,
-        format: q.format,
+        format: qFormat,
         competencyCode: q.competencyCode,
         competencyName: q.competencyName,
         prompt: q.prompt,
@@ -837,7 +838,7 @@ export function gradeStudentSubmission(
 
     return {
       questionId: q.id,
-      format: q.format,
+      format: qFormat,
       competencyCode: q.competencyCode,
       competencyName: q.competencyName,
       prompt: q.prompt,

@@ -151,6 +151,8 @@ export interface VisualSpec {
 export interface GeneratedQuestion {
   id: string;
   format: QuestionFormat;
+  /** Alias opsional untuk kompatibilitas JSON soal eksternal/lama (default: multiple_choice) */
+  type?: QuestionFormat;
   competencyCode: string;
   competencyName: string;
   difficulty: DifficultyLevel;
@@ -163,8 +165,9 @@ export interface GeneratedQuestion {
   matchingPairs?: MatchingPair[]; // matching format
   hint: string;
   explanation: string;
-  // Trigger for Agent 5 (Hybrid Visual Resolver)
+  // Trigger for Agent 5 (Hybrid Visual Resolver) atau referensi slug Bank SVG (`svg_illustrations`)
   needsVisual: boolean;
+  illustration_id?: string;
   visualPrompt?: string;
   visualSpec?: VisualSpec;
 }

@@ -188,8 +188,11 @@ export default function QuestionRenderer({
     setArrowLines(lines);
   }, [matchingValue, question.matchingPairs]);
 
+  const resolvedFormat: QuestionFormat =
+    question.format ?? question.type ?? "multiple_choice";
+
   useLayoutEffect(() => {
-    if (question.format !== "matching") return;
+    if (resolvedFormat !== "matching") return;
     recomputeArrows();
     const rafId = requestAnimationFrame(recomputeArrows);
 
@@ -214,7 +217,7 @@ export default function QuestionRenderer({
       observer?.disconnect();
       window.removeEventListener("resize", recomputeArrows);
     };
-  }, [question.format, recomputeArrows]);
+  }, [resolvedFormat, recomputeArrows]);
 
   const handleSelectRight = (rightText: string) => {
     if (!activeLeftId) return;
@@ -254,7 +257,7 @@ export default function QuestionRenderer({
             Soal {questionIndex + 1}
           </span>
           <span className="inline-flex items-center h-7 px-3 rounded-lg bg-skysoft text-sky-900 border border-sky-200">
-            {FORMAT_LABELS[question.format]}
+            {FORMAT_LABELS[resolvedFormat]}
           </span>
           <span className="inline-flex items-center h-7 px-2.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 capitalize">
             {question.difficulty}
@@ -280,17 +283,20 @@ export default function QuestionRenderer({
         </div>
       )}
 
-      {/* Ilustrasi Inline SVG dari Agent 5 (Lazy-loaded tanpa layout shift) */}
-      {(question.illustration || (question.needsVisual && isLoadingVisuals)) && (
+      {/* Ilustrasi Inline SVG dari Agent 5 atau Bank Ilustrasi SVG (`illustration_id`) */}
+      {(question.illustration ||
+        question.illustration_id ||
+        (question.needsVisual && isLoadingVisuals)) && (
         <SafeSvgIllustration
           illustration={question.illustration}
+          illustrationId={question.illustration_id}
           needsVisual={question.needsVisual}
           isLoadingVisual={isLoadingVisuals}
         />
       )}
 
       {/* Kotak Narasi Khusus Soal Cerita */}
-      {question.format === "story_problem" && question.storyContext && (
+      {resolvedFormat === "story_problem" && question.storyContext && (
         <div className="p-4 rounded-xl bg-sunny/70 border-2 border-amber-300 text-slate-900 space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-900">
             <BookOpen className="w-4 h-4" aria-hidden="true" />
@@ -308,8 +314,8 @@ export default function QuestionRenderer({
       </h1>
 
       {/* FORMAT 1 & 5: MULTIPLE CHOICE & STORY PROBLEM */}
-      {(question.format === "multiple_choice" ||
-        question.format === "story_problem") &&
+      {(resolvedFormat === "multiple_choice" ||
+        resolvedFormat === "story_problem") &&
         hasOptions && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {question.options!.map((opt, idx) => {
@@ -345,7 +351,7 @@ export default function QuestionRenderer({
         )}
 
       {/* FORMAT 2: TRUE / FALSE */}
-      {question.format === "true_false" && (
+      {resolvedFormat === "true_false" && (
         <div className="grid grid-cols-2 gap-3.5">
           {[
             {
@@ -382,11 +388,11 @@ export default function QuestionRenderer({
       )}
 
       {/* FORMAT 3: SHORT ANSWER (+ Fallback aman jika opsi/pasangan tidak tersedia) */}
-      {(question.format === "short_answer" ||
-        ((question.format === "multiple_choice" ||
-          question.format === "story_problem") &&
+      {(resolvedFormat === "short_answer" ||
+        ((resolvedFormat === "multiple_choice" ||
+          resolvedFormat === "story_problem") &&
           !hasOptions) ||
-        (question.format === "matching" && !hasMatchingPairs)) && (
+        (resolvedFormat === "matching" && !hasMatchingPairs)) && (
         <div className="space-y-2">
           <label
             htmlFor={`short-${question.id}`}
@@ -407,7 +413,7 @@ export default function QuestionRenderer({
       )}
 
       {/* FORMAT 4: MATCHING DENGAN GARIS PANAH PENGHUBUNG */}
-      {question.format === "matching" && hasMatchingPairs && (
+      {resolvedFormat === "matching" && hasMatchingPairs && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 bg-skysoft border border-sky-200 px-3.5 py-2.5 rounded-xl">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-sky-900">

@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  FileText,
+  Flame,
   Home,
   RefreshCw,
   Rocket,
@@ -22,6 +24,7 @@ import type {
   SchoolTrack,
   SubjectName,
 } from "@/types/agents";
+import type { StudentBadgeRecord, StudentProfile } from "@/types/student";
 
 interface EvaluationReportProps {
   report: EvaluationReportOutput;
@@ -29,6 +32,9 @@ interface EvaluationReportProps {
   grade: GradeLevel;
   subject: SubjectName;
   sessionNumber: number;
+  studentProfile?: StudentProfile | null;
+  newlyEarnedBadges?: StudentBadgeRecord[];
+  onOpenDigitalReport?: () => void;
   onStartAdaptiveNext: () => void;
   onBackHome: () => void;
 }
@@ -57,6 +63,9 @@ export default function EvaluationReport({
   grade,
   subject,
   sessionNumber,
+  studentProfile,
+  newlyEarnedBadges = [],
+  onOpenDigitalReport,
   onStartAdaptiveNext,
   onBackHome,
 }: EvaluationReportProps) {
@@ -116,6 +125,47 @@ export default function EvaluationReport({
         <p className="text-sm sm:text-base font-semibold text-slate-900 max-w-2xl mx-auto">
           {report.kidFriendlySummary}
         </p>
+
+        {studentProfile && (
+          <div className="pt-2 flex flex-col items-center gap-2.5">
+            <div className="inline-flex flex-wrap items-center justify-center gap-3 bg-white px-4 py-2 rounded-xl border border-amber-400 text-xs sm:text-sm font-extrabold text-slate-900">
+              <span>{studentProfile.display_name}</span>
+              <span className="inline-flex items-center gap-1 text-amber-900">
+                <Star className="w-4 h-4 fill-amber-400 text-amber-600" aria-hidden="true" />
+                +{report.starRating} (Total {studentProfile.total_stars} Bintang)
+              </span>
+              <span className="inline-flex items-center gap-1 text-orange-900">
+                <Flame className="w-4 h-4 text-orange-600" aria-hidden="true" />
+                Streak {studentProfile.current_streak} Hari
+              </span>
+            </div>
+
+            {newlyEarnedBadges.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {newlyEarnedBadges.map((b) => (
+                  <span
+                    key={b.badge_code}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 text-white text-xs font-extrabold px-3 py-1"
+                  >
+                    <Award className="w-3.5 h-3.5" aria-hidden="true" />
+                    Lencana Baru: {b.badge_title}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {onOpenDigitalReport && (
+              <button
+                type="button"
+                onClick={onOpenDigitalReport}
+                className="btn-touch inline-flex items-center gap-2 px-5 bg-white hover:bg-slate-100 text-sky-900 border-2 border-sky-700 text-xs sm:text-sm"
+              >
+                <FileText className="w-4 h-4" aria-hidden="true" />
+                Buka Rapor Digital Lengkap &amp; Cetak PDF
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* 2. CTA Utama: Feedback Loop Adaptif ke Sesi Berikutnya */}
