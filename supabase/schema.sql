@@ -151,8 +151,8 @@ create policy "svg_illustrations_public_delete" on public.svg_illustrations
 -- Izin akses tabel untuk role anon dan authenticated (wajib pada proyek Supabase baru)
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table public.students to anon, authenticated;
-grant select, insert, delete on table public.quiz_attempts to anon, authenticated;
-grant select, insert, delete on table public.student_badges to anon, authenticated;
+grant select, insert, update, delete on table public.quiz_attempts to anon, authenticated;
+grant select, insert, update, delete on table public.student_badges to anon, authenticated;
 grant select, insert, update, delete on table public.svg_illustrations to anon, authenticated;
 
 -- ============================================================================

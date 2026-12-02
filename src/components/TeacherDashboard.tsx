@@ -24,6 +24,7 @@ import { ALL_SUBJECT_NAMES } from "@/lib/curriculum-catalog";
 import {
   buildAttemptsCsv,
   buildDigitalReport,
+  checkServerSupabaseStatus,
   deleteQuizAttemptRecord,
   deleteStudentRecords,
   fetchAllAttempts,
@@ -118,15 +119,20 @@ export default function TeacherDashboard({
   } | null>(null);
   const [savingSvg, setSavingSvg] = useState(false);
 
-  const supabaseEnabled = isSupabaseBrowserConfigured();
+  const [supabaseEnabled, setSupabaseEnabled] = useState(
+    isSupabaseBrowserConfigured()
+  );
 
-  // Pulihkan sesi PIN guru di tab aktif
+  // Pulihkan sesi PIN guru di tab aktif & cek status Supabase server
   useEffect(() => {
     if (typeof window === "undefined") return;
     const saved = window.sessionStorage.getItem(SESSION_PIN_KEY);
     if (saved) {
       setAuthorizedPin(saved);
     }
+    void checkServerSupabaseStatus().then((serverReady) => {
+      if (serverReady) setSupabaseEnabled(true);
+    });
   }, []);
 
   const refreshAllData = useCallback(async () => {

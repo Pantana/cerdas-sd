@@ -1,4 +1,3 @@
-import { getSupabaseBrowserClient } from "@/lib/supabase";
 import {
   DEFAULT_AVATAR_ID,
   DEFAULT_THEME_ID,
@@ -9,7 +8,6 @@ import {
   type AvatarId,
   type ThemeId,
 } from "@/lib/gamification-catalog";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   EvaluationReportOutput,
   GeneratedQuestion,
@@ -64,7 +62,26 @@ function createId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `att-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  // Fallback UUID v4 valid (agar kompatibel dengan kolom PostgreSQL `id uuid` di HTTP non-HTTPS)
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export async function checkServerSupabaseStatus(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    const res = await fetch("/api/student/sync?resource=status", {
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { supabaseConfigured?: boolean };
+    return Boolean(data.supabaseConfigured);
+  } catch {
+    return false;
+  }
 }
 
 // ============================================================================
@@ -232,55 +249,8 @@ function mapRemoteStudentRow(
   };
 }
 
-async function upsertStudentRowSafe(
-  supabase: SupabaseClient,
-  profile: StudentProfile
-): Promise<{ syncedFull: boolean; syncedBase: boolean }> {
-  const fullPayload = {
-    student_key: profile.student_key,
-    display_name: profile.display_name,
-    school_track: profile.school_track,
-    grade: profile.grade,
-    total_stars: profile.total_stars,
-    spent_stars: Math.max(0, Number(profile.spent_stars ?? 0)),
-    avatar_id: isValidAvatarId(profile.avatar_id) ? profile.avatar_id : DEFAULT_AVATAR_ID,
-    theme_id: isValidThemeId(profile.theme_id) ? profile.theme_id : DEFAULT_THEME_ID,
-    unlocked_items: normalizeUnlockedItems(profile.unlocked_items),
-    current_streak: profile.current_streak,
-    longest_streak: profile.longest_streak,
-    last_active_date: profile.last_active_date,
-    updated_at: profile.updated_at,
-  };
-
-  const first = await supabase
-    .from("students")
-    .upsert(fullPayload, { onConflict: "student_key" });
-
-  if (!first.error) {
-    return { syncedFull: true, syncedBase: true };
-  }
-
-  // Fallback otomatis bila kolom migrasi Toko Bintang belum dijalankan di Supabase
-  const basePayload = {
-    student_key: profile.student_key,
-    display_name: profile.display_name,
-    school_track: profile.school_track,
-    grade: profile.grade,
-    total_stars: profile.total_stars,
-    current_streak: profile.current_streak,
-    longest_streak: profile.longest_streak,
-    last_active_date: profile.last_active_date,
-    updated_at: profile.updated_at,
-  };
-  const fallback = await supabase
-    .from("students")
-    .upsert(basePayload, { onConflict: "student_key" });
-
-  return { syncedFull: false, syncedBase: !fallback.error };
-}
-
 /**
- * Cari profil siswa berdasarkan student_key (cek localStorage lebih dulu, lalu Supabase).
+ * Cari profil siswa berdasarkan student_key (cek localStorage lalu server API /api/student/sync -> Supabase).
  * Berguna untuk mendeteksi kelas terdaftar siswa walaupun membuka dari perangkat baru.
  */
 export async function lookupStudentProfile(
@@ -292,22 +262,24 @@ export async function lookupStudentProfile(
   const local = getLocalStudentProfile(cleanKey);
 
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("students")
-        .select("*")
-        .eq("student_key", cleanKey)
-        .maybeSingle();
-
-      if (!error && data) {
-        const remote = mapRemoteStudentRow(data as Record<string, unknown>, local);
-
-        if (!local || remote.updated_at >= local.updated_at) {
-          const map = readLocalStudents();
-          map[cleanKey] = remote;
-          writeLocalStudents(map);
-          return remote;
+    if (typeof window !== "undefined") {
+      const res = await fetch(
+        `/api/student/sync?resource=student&key=${encodeURIComponent(cleanKey)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const payload = (await res.json()) as { student?: StudentProfile | null };
+        if (payload.student) {
+          const remote = mapRemoteStudentRow(
+            payload.student as unknown as Record<string, unknown>,
+            local
+          );
+          if (!local || remote.updated_at >= local.updated_at) {
+            const map = readLocalStudents();
+            map[cleanKey] = remote;
+            writeLocalStudents(map);
+            return remote;
+          }
         }
       }
     }
@@ -540,45 +512,28 @@ export async function upsertStudentProfile(params: {
     grade: params.grade,
   });
 
-  // Sinkronkan ke Supabase secara non-blocking jika terkonfigurasi
+  // Sinkronkan ke Supabase lewat server API (/api/student/sync) agar kebal terhadap env NEXT_PUBLIC_ & CORS
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const { data: remoteRow } = await supabase
-        .from("students")
-        .select("*")
-        .eq("student_key", student_key)
-        .maybeSingle();
-
-      if (remoteRow) {
-        const mappedRemote = mapRemoteStudentRow(
-          remoteRow as Record<string, unknown>,
-          profile
-        );
-        const merged: StudentProfile = {
-          ...profile,
-          total_stars: Math.max(profile.total_stars, mappedRemote.total_stars),
-          spent_stars: Math.max(
-            Number(profile.spent_stars ?? 0),
-            Number(mappedRemote.spent_stars ?? 0)
-          ),
-          avatar_id: mappedRemote.avatar_id || profile.avatar_id,
-          theme_id: mappedRemote.theme_id || profile.theme_id,
-          unlocked_items: normalizeUnlockedItems([
-            ...(profile.unlocked_items ?? []),
-            ...(mappedRemote.unlocked_items ?? []),
-          ]),
-          current_streak: Math.max(profile.current_streak, mappedRemote.current_streak),
-          longest_streak: Math.max(profile.longest_streak, mappedRemote.longest_streak),
-          last_active_date: profile.last_active_date || mappedRemote.last_active_date,
-          updated_at: nowIso,
+    if (typeof window !== "undefined") {
+      const res = await fetch("/api/student/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "upsert_profile", profile }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          syncedToSupabase?: boolean;
+          profile?: StudentProfile;
         };
-        localMap[student_key] = merged;
-        writeLocalStudents(localMap);
-        await upsertStudentRowSafe(supabase, merged);
-        return merged;
-      } else {
-        await upsertStudentRowSafe(supabase, profile);
+        if (data.profile) {
+          const merged = mapRemoteStudentRow(
+            data.profile as unknown as Record<string, unknown>,
+            profile
+          );
+          localMap[student_key] = merged;
+          writeLocalStudents(localMap);
+          return merged;
+        }
       }
     }
   } catch {
@@ -677,10 +632,16 @@ export async function purchaseOrEquipStarShopItem(params: {
 
   let syncedToSupabase = false;
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const syncRes = await upsertStudentRowSafe(supabase, nextProfile);
-      syncedToSupabase = syncRes.syncedFull;
+    if (typeof window !== "undefined") {
+      const res = await fetch("/api/student/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "upsert_profile", profile: nextProfile }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { syncedToSupabase?: boolean };
+        syncedToSupabase = Boolean(data.syncedToSupabase);
+      }
     }
   } catch {
     // Tetap sukses 100% di localStorage
@@ -888,42 +849,19 @@ export async function recordQuizAttempt(params: {
   localBadgesMap[student_key] = mergedBadges;
   writeLocalBadges(localBadgesMap);
 
-  // Sinkronkan ke Supabase secara aman jika tersedia
+  // Sinkronkan ke Supabase lewat server API (/api/student/sync) agar selalu berjalan di Vercel & HP Android
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      await upsertStudentRowSafe(supabase, updatedProfile);
-
-      await supabase.from("quiz_attempts").insert({
-        id: attempt.id,
-        student_key: attempt.student_key,
-        display_name: attempt.display_name,
-        school_track: attempt.school_track,
-        grade: attempt.grade,
-        subject: attempt.subject,
-        session_number: attempt.session_number,
-        score: attempt.score,
-        stars_earned: attempt.stars_earned,
-        correct_count: attempt.correct_count,
-        total_questions: attempt.total_questions,
-        weak_topics: attempt.weak_topics,
-        wrong_questions: attempt.wrong_questions,
-        created_at: attempt.created_at,
+    if (typeof window !== "undefined") {
+      await fetch("/api/student/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "record_attempt",
+          profile: updatedProfile,
+          attempt,
+          newlyEarnedBadges,
+        }),
       });
-
-      if (newlyEarnedBadges.length > 0) {
-        await supabase.from("student_badges").upsert(
-          newlyEarnedBadges.map((b) => ({
-            student_key,
-            badge_code: b.badge_code,
-            badge_title: b.badge_title,
-            badge_description: b.badge_description,
-            subject: b.subject ?? null,
-            earned_at: b.earned_at,
-          })),
-          { onConflict: "student_key,badge_code" }
-        );
-      }
     }
   } catch {
     // Tetap sukses 100% secara lokal bila offline / Supabase belum dikonfigurasi
@@ -938,7 +876,7 @@ export async function recordQuizAttempt(params: {
 }
 
 // ============================================================================
-// FETCH DATA UNTUK RAPOR DIGITAL & DASHBOARD GURU (Local + Supabase Merge)
+// FETCH DATA UNTUK RAPOR DIGITAL & DASHBOARD GURU (Local + Server Supabase Merge)
 // ============================================================================
 export async function fetchAllStudents(): Promise<StudentProfile[]> {
   const merged = new Map<string, StudentProfile>();
@@ -947,21 +885,23 @@ export async function fetchAllStudents(): Promise<StudentProfile[]> {
   }
 
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("students")
-        .select("*")
-        .order("updated_at", { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          const key = String(row.student_key);
-          const local = merged.get(key);
-          const remote = mapRemoteStudentRow(row as Record<string, unknown>, local);
-
-          if (!local || remote.updated_at >= local.updated_at) {
-            merged.set(key, remote);
+    if (typeof window !== "undefined") {
+      const res = await fetch("/api/student/sync?resource=students", {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as { students?: StudentProfile[] };
+        if (Array.isArray(payload.students)) {
+          for (const row of payload.students) {
+            const key = String(row.student_key);
+            const local = merged.get(key);
+            const remote = mapRemoteStudentRow(
+              row as unknown as Record<string, unknown>,
+              local
+            );
+            if (!local || remote.updated_at >= local.updated_at) {
+              merged.set(key, remote);
+            }
           }
         }
       }
@@ -982,35 +922,16 @@ export async function fetchAllAttempts(): Promise<QuizAttemptRecord[]> {
   }
 
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("quiz_attempts")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(500);
-
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          const id = String(row.id);
-          merged.set(id, {
-            id,
-            student_key: String(row.student_key),
-            display_name: String(row.display_name),
-            school_track: row.school_track === "MI" ? "MI" : "SD",
-            grade: (Number(row.grade) || 4) as GradeLevel,
-            subject: String(row.subject) as SubjectName,
-            session_number: Number(row.session_number ?? 1),
-            score: Number(row.score ?? 0),
-            stars_earned: (Math.min(Math.max(Number(row.stars_earned ?? 1), 1), 3)) as 1 | 2 | 3,
-            correct_count: Number(row.correct_count ?? 0),
-            total_questions: Number(row.total_questions ?? 0),
-            weak_topics: Array.isArray(row.weak_topics) ? row.weak_topics.map(String) : [],
-            wrong_questions: Array.isArray(row.wrong_questions)
-              ? (row.wrong_questions as WrongQuestionSnapshot[])
-              : [],
-            created_at: String(row.created_at ?? new Date().toISOString()),
-          });
+    if (typeof window !== "undefined") {
+      const res = await fetch("/api/student/sync?resource=attempts", {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as { attempts?: QuizAttemptRecord[] };
+        if (Array.isArray(payload.attempts)) {
+          for (const row of payload.attempts) {
+            merged.set(String(row.id), row);
+          }
         }
       }
     }
@@ -1034,23 +955,17 @@ export async function fetchBadgesForStudent(
   }
 
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("student_badges")
-        .select("badge_code, badge_title, badge_description, subject, earned_at")
-        .eq("student_key", cleanKey)
-        .order("earned_at", { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          merged.set(String(row.badge_code), {
-            badge_code: String(row.badge_code),
-            badge_title: String(row.badge_title),
-            badge_description: String(row.badge_description ?? ""),
-            subject: row.subject ? String(row.subject) : null,
-            earned_at: String(row.earned_at ?? new Date().toISOString()),
-          });
+    if (typeof window !== "undefined") {
+      const res = await fetch(
+        `/api/student/sync?resource=badges&key=${encodeURIComponent(cleanKey)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const payload = (await res.json()) as { badges?: StudentBadgeRecord[] };
+        if (Array.isArray(payload.badges)) {
+          for (const row of payload.badges) {
+            merged.set(String(row.badge_code), row);
+          }
         }
       }
     }
