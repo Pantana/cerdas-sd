@@ -1,4 +1,7 @@
 import { runStructuredAgent } from "@/lib/gemini";
+import { getSupabaseServerClient } from "@/lib/supabase";
+import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
+import { normalizeSvgSlug } from "@/lib/svg-bank";
 import {
   buildScopeKey,
   getRegulationLabel,
@@ -274,8 +277,74 @@ function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): Gener
 }
 
 // ============================================================================
-// AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
+// AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4 + ROTASI VARIASI)
 // ============================================================================
+const FRESH_SCENARIO_THEMES = [
+  "Petualangan di Pasar Tradisional & Jajanan Nusantara",
+  "Kegiatan Seru di Kebun Sekolah & Panen Sayur",
+  "Eksperimen Cilik di Rumah & Lingkungan Sekitar",
+  "Kunjungan Edukatif ke Museum & Kebun Binatang",
+  "Persiapan Lomba Hari Kemerdekaan di Sekolah",
+  "Aktivitas di Perpustakaan & Klub Sains Cilik",
+  "Liburan Naik Kereta Api & Mengenal Daerah Indonesia",
+  "Membuat Kue & Resep Masakan Bersama Keluarga",
+  "Kerja Bakti & Gotong Royong di Lingkungan RT",
+  "Pekan Olahraga & Pentas Seni Sekolah",
+  "Berkebun & Merawat Hewan Peliharaan di Rumah",
+  "Piknik Ceria di Taman Kota & Pantai",
+];
+
+const QUESTION_ANGLE_SETS = [
+  [
+    "prediksi sebab-akibat ('apa yang terjadi jika...')",
+    "detektif cilik (temukan kesalahan jawaban teman)",
+    "perbandingan dua situasi konkret",
+    "membaca diagram/ilustrasi langsung",
+  ],
+  [
+    "tebak konsep dari 2-3 petunjuk ciri ('Aku adalah...')",
+    "aplikasi kehidupan sehari-hari anak Indonesia",
+    "urutan langkah/proses logis",
+    "pernyataan jebakan miskonsepsi ringan (Benar/Salah)",
+  ],
+  [
+    "memilih strategi/solusi paling tepat di situasi nyata",
+    "menghubungkan benda/konsep dengan fungsinya (menjodohkan)",
+    "analisis pola/data sederhana dari gambar atau tabel",
+    "studi kasus singkat dengan angka/nama baru",
+  ],
+];
+
+const RELIGION_TEXT_HEAVY_SUBJECTS = new Set<SubjectName>([
+  "Pendidikan Agama Islam",
+  "Pendidikan Agama Kristen",
+  "Pendidikan Agama Katolik",
+  "Pendidikan Agama Hindu",
+  "Pendidikan Agama Buddha",
+  "Pendidikan Agama Khonghucu",
+  "Al-Qur'an Hadis",
+  "Akidah Akhlak",
+  "Fikih",
+  "SKI",
+]);
+
+function computeTargetVisualCount(
+  subject: SubjectName,
+  grade: GradeLevel,
+  questionCount: number
+): number {
+  if (RELIGION_TEXT_HEAVY_SUBJECTS.has(subject)) {
+    return Math.min(2, Math.max(1, Math.floor(questionCount * 0.25)));
+  }
+  if (subject === "Bahasa Indonesia" || subject === "Pendidikan Pancasila") {
+    return Math.min(questionCount, Math.max(2, Math.ceil(questionCount * 0.45)));
+  }
+  if (grade <= 2 && subject === "Matematika") {
+    return Math.min(questionCount, Math.max(3, Math.ceil(questionCount * 0.75)));
+  }
+  return Math.min(questionCount, Math.max(3, Math.ceil(questionCount * 0.65)));
+}
+
 export async function runAgent3Questions(params: {
   schoolTrack?: SchoolTrack;
   grade: GradeLevel;
@@ -285,6 +354,8 @@ export async function runAgent3Questions(params: {
   syllabus: SyllabusOutput;
   material: MaterialOutput;
   previousFeedback?: AdaptiveFeedbackBundle;
+  recentQuestionPrompts?: string[];
+  variationSeed?: number;
 }): Promise<QuestionBankOutput> {
   const {
     grade,
@@ -293,6 +364,8 @@ export async function runAgent3Questions(params: {
     sessionNumber,
     syllabus,
     material,
+    recentQuestionPrompts = [],
+    variationSeed,
   } = params;
   const schoolTrack: SchoolTrack = params.schoolTrack ?? syllabus.schoolTrack ?? "SD";
   const previousFeedback = resolveScopedFeedback(
@@ -310,6 +383,19 @@ export async function runAgent3Questions(params: {
   const subjectMeta = getSubjectMeta(subject);
   const clampedCount = Math.min(Math.max(questionCount, 4), 10);
 
+  const seed = Number.isFinite(variationSeed)
+    ? Math.abs(Math.floor(variationSeed!))
+    : Date.now();
+  const themeIndex = (seed + sessionNumber * 7) % FRESH_SCENARIO_THEMES.length;
+  const angleIndex = (seed + sessionNumber) % QUESTION_ANGLE_SETS.length;
+  const freshScenarioTheme = FRESH_SCENARIO_THEMES[themeIndex];
+  const recommendedAngles = QUESTION_ANGLE_SETS[angleIndex];
+  const targetVisualCount = computeTargetVisualCount(subject, grade, clampedCount);
+  const avoidList = recentQuestionPrompts
+    .map((p) => String(p).trim().slice(0, 140))
+    .filter(Boolean)
+    .slice(0, 16);
+
   const agent3Prompt = JSON.stringify({
     schoolTrack,
     trackLabel: getTrackDisplayLabel(schoolTrack),
@@ -317,6 +403,11 @@ export async function runAgent3Questions(params: {
     subject,
     requestedQuestionCount: clampedCount,
     sessionNumber,
+    variationNonce: `${seed % 100000}-S${sessionNumber}`,
+    freshScenarioTheme,
+    recommendedQuestionAngles: recommendedAngles,
+    targetVisualQuestionCount: targetVisualCount,
+    avoidRepeatingQuestions: avoidList,
     cognitiveProfile,
     domainIsolationGuidance,
     syllabusFromAgent1: syllabus,
@@ -328,16 +419,22 @@ export async function runAgent3Questions(params: {
     ? " WAJIB: untuk soal berbahasa Arab/Al-Qur'an, JANGAN meminta siswa mengetik huruf Arab pada short_answer (pakai multiple_choice/matching untuk teks Arab, atau short_answer khusus arti Indonesia/transliterasi Latin)."
     : "";
 
+  const visualQuotaNote = ` WAJIB: buat sekitar ${targetVisualCount} dari ${clampedCount} soal memiliki needsVisual = true dengan visualSpec yang akurat dan menyenangkan agar anak tidak bosan.`;
+  const antiRepeatNote =
+    avoidList.length > 0
+      ? ` WAJIB ANTI-PENGULANGAN: sudah ada ${avoidList.length} soal sebelumnya di avoidRepeatingQuestions; buat angka, nama tokoh, skenario, pasangan menjodohkan, dan sudut pandang yang BENAR-BENAR BARU bertema "${freshScenarioTheme}".`
+      : ` Gunakan variasi sudut pandang segar bertema "${freshScenarioTheme}" dan nama tokoh anak Indonesia yang beragam.`;
+
   const formatInstruction =
     grade === 1
-      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 ${schoolTrack} (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Untuk Matematika Kelas 1, gunakan soal bergambar konkret (visual_arithmetic, counting_grid, shape) agar anak mudah berhitung tanpa membaca panjang. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata sederhana).${arabicRuleNote}`
-      : `Buat tepat ${clampedCount} soal interaktif yang luwes dan alami sesuai kecocokan topik, profil ${schoolTrack} Kelas ${grade}, aturan isolasi domain, dan feedback Agent 4 (3-4 format alami; JANGAN memaksakan story_problem pada topik diagram/teknis). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.${arabicRuleNote}`;
+      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 ${schoolTrack} (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Gunakan banyak gambar konkret (visual_arithmetic, counting_grid, shape, icon_illustration) agar anak senang belajar. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata sederhana).${visualQuotaNote}${antiRepeatNote}${arabicRuleNote}`
+      : `Buat tepat ${clampedCount} soal interaktif yang luwes, bervariasi, dan tidak monoton sesuai profil ${schoolTrack} Kelas ${grade}, aturan isolasi domain, dan feedback Agent 4 (kombinasikan 3-4 format alami serta ragam sudut pandang dari recommendedQuestionAngles). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.${visualQuotaNote}${antiRepeatNote}${arabicRuleNote}`;
 
   const rawBank = await runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,
     userPrompt: `${formatInstruction}\n${agent3Prompt}`,
     responseSchema: questionGeneratorSchema,
-    temperature: 0.55,
+    temperature: 0.72,
     timeoutMs: clampedCount >= 8 ? 38_000 : 28_000,
   });
 
@@ -490,6 +587,87 @@ const DETERMINISTIC_VISUAL_KINDS = new Set([
   "analog_clock",
 ]);
 
+async function persistGeneratedSvgsToSupabase(params: {
+  visuals: VisualIllustration[];
+  questions: GeneratedQuestion[];
+  subject: SubjectName;
+  grade: GradeLevel;
+}): Promise<void> {
+  const supabase = getSupabaseServerClient();
+  if (!supabase) return;
+
+  const questionMap = new Map(params.questions.map((q) => [q.id, q]));
+  const rows: {
+    slug: string;
+    title: string;
+    subject: string;
+    grade: number;
+    tags: string[];
+    svg_code: string;
+    updated_at: string;
+  }[] = [];
+  const seenSlugs = new Set<string>();
+
+  for (const vis of params.visuals) {
+    if (!vis.svgCode) continue;
+    const cleanSvg = sanitizeInlineSvg(vis.svgCode);
+    if (!cleanSvg) continue;
+
+    const q = questionMap.get(vis.questionId);
+    const kind = q?.visualSpec?.kind || vis.sourceType;
+    const rawTitle = (
+      vis.caption?.trim() ||
+      q?.visualSpec?.caption?.trim() ||
+      q?.competencyName?.trim() ||
+      `Ilustrasi ${params.subject} Kelas ${params.grade}`
+    ).slice(0, 90);
+
+    const baseSlug = normalizeSvgSlug(
+      `${params.subject}-k${params.grade}-${kind}-${rawTitle}`
+    ).slice(0, 64);
+    if (!baseSlug || baseSlug.length < 4 || seenSlugs.has(baseSlug)) continue;
+    seenSlugs.add(baseSlug);
+
+    const tags = Array.from(
+      new Set(
+        [
+          normalizeSvgSlug(params.subject),
+          `kelas-${params.grade}`,
+          normalizeSvgSlug(kind),
+          vis.sourceType === "custom_svg" ? "ai-svg" : "diagram-svg",
+          ...(q?.competencyName
+            ? normalizeSvgSlug(q.competencyName)
+                .split("-")
+                .filter((t) => t.length >= 4)
+                .slice(0, 3)
+            : []),
+        ].filter(Boolean)
+      )
+    );
+
+    rows.push({
+      slug: baseSlug,
+      title: rawTitle,
+      subject: params.subject,
+      grade: params.grade,
+      tags,
+      svg_code: cleanSvg,
+      updated_at: new Date().toISOString(),
+    });
+  }
+
+  if (rows.length === 0) return;
+
+  try {
+    await Promise.race([
+      supabase.from("svg_illustrations").upsert(rows, { onConflict: "slug" }),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  } catch {
+    // Jangan pernah gagalkan penampilan gambar siswa jika arsip Supabase sedang sibuk
+  }
+}
+
 export async function runAgent5Visuals(params: {
   schoolTrack?: SchoolTrack;
   grade: GradeLevel;
@@ -508,7 +686,7 @@ export async function runAgent5Visuals(params: {
 
   if (targets.length === 0) return [];
 
-  let customSvgBudget = 3;
+  let customSvgBudget = 5;
   const visualResults = await Promise.allSettled(
     targets.map((q) => {
       const kind = q.visualSpec?.kind;
@@ -532,6 +710,15 @@ export async function runAgent5Visuals(params: {
       visuals.push(settled.value);
     }
   }
+
+  // Simpan otomatis ilustrasi SVG yang baru dibuat ke tabel svg_illustrations Supabase
+  await persistGeneratedSvgsToSupabase({
+    visuals,
+    questions: reconciled,
+    subject,
+    grade,
+  });
+
   return visuals;
 }
 

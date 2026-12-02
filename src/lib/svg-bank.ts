@@ -56,6 +56,76 @@ export const SEEDED_SVG_ILLUSTRATIONS: SvgIllustrationRecord[] = [
       '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#E9FBF3" stroke="#6EE7B7" stroke-width="2"/><rect x="24" y="56" width="272" height="88" rx="12" fill="#FFFFFF" stroke="#047857" stroke-width="2.5"/><line x1="52" y1="56" x2="52" y2="144" stroke="#0369A1" stroke-width="3"/><line x1="268" y1="56" x2="268" y2="144" stroke="#E11D48" stroke-width="3"/><path d="M62 100 L125 100 Q155 68 185 100 L252 100" fill="none" stroke="#0284C7" stroke-width="3.5" stroke-dasharray="6 4"/><polygon points="258,100 246,93 246,107" fill="#0284C7"/><text x="52" y="44" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369A1">START</text><text x="268" y="44" text-anchor="middle" font-size="12" font-weight="bold" fill="#E11D48">FINISH</text><text x="160" y="172" text-anchor="middle" font-size="13" font-weight="bold" fill="#0F172A">Berpindah dari titik A ke titik B</text></svg>',
     source: "seeded",
   },
+  {
+    slug: "siklus-air-sederhana",
+    title: "Diagram Siklus Air (Evaporasi, Kondensasi, Presipitasi)",
+    subject: "IPAS",
+    grade: 5,
+    tags: ["ipas", "siklus-air", "hujan", "evaporasi", "kondensasi"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#EBF7FF" stroke="#7DD3FC" stroke-width="2"/><circle cx="52" cy="44" r="20" fill="#FACC15" stroke="#D97706" stroke-width="2"/><path d="M18 158 Q95 148 165 158 Q235 168 302 156 L302 186 L18 186 Z" fill="#0284C7"/><polygon points="18,158 76,94 128,158" fill="#15803D" stroke="#14532D" stroke-width="2"/><ellipse cx="186" cy="48" rx="34" ry="16" fill="#FFFFFF" stroke="#64748B" stroke-width="2"/><ellipse cx="222" cy="52" rx="28" ry="14" fill="#E2E8F0" stroke="#64748B" stroke-width="2"/><path d="M236 146 L236 82" stroke="#0369A1" stroke-width="3" stroke-dasharray="4 3"/><polygon points="236,74 230,85 242,85" fill="#0369A1"/><path d="M174 70 L166 96 M192 70 L184 96 M210 70 L202 96" stroke="#0284C7" stroke-width="2.5" stroke-linecap="round"/><text x="266" y="116" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369A1">1. Uap</text><text x="204" y="28" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">2. Awan</text><text x="150" y="114" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369A1">3. Hujan</text><text x="160" y="177" text-anchor="middle" font-size="12" font-weight="bold" fill="#FFFFFF">Laut &amp; Sungai</text></svg>',
+    source: "seeded",
+  },
+  {
+    slug: "rantai-makanan-sawah",
+    title: "Rantai Makanan Ekosistem Sawah (4 Tingkat)",
+    subject: "IPAS",
+    grade: 5,
+    tags: ["ipas", "rantai-makanan", "ekosistem", "produsen", "konsumen"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#E9FBF3" stroke="#6EE7B7" stroke-width="2"/><rect x="18" y="66" width="60" height="58" rx="10" fill="#DCFCE7" stroke="#15803D" stroke-width="2"/><text x="48" y="92" text-anchor="middle" font-size="12" font-weight="bold" fill="#14532D">Padi</text><text x="48" y="110" text-anchor="middle" font-size="10" font-weight="bold" fill="#15803D">Produsen</text><path d="M80 95 L94 95" stroke="#0F172A" stroke-width="2.5"/><polygon points="96,95 89,90 89,100" fill="#0F172A"/><rect x="98" y="66" width="60" height="58" rx="10" fill="#FEF3C7" stroke="#B45309" stroke-width="2"/><text x="128" y="92" text-anchor="middle" font-size="12" font-weight="bold" fill="#78350F">Tikus</text><text x="128" y="110" text-anchor="middle" font-size="10" font-weight="bold" fill="#B45309">Kons. I</text><path d="M160 95 L174 95" stroke="#0F172A" stroke-width="2.5"/><polygon points="176,95 169,90 169,100" fill="#0F172A"/><rect x="178" y="66" width="58" height="58" rx="10" fill="#E0F2FE" stroke="#0369A1" stroke-width="2"/><text x="207" y="92" text-anchor="middle" font-size="12" font-weight="bold" fill="#0C4A6E">Ular</text><text x="207" y="110" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369A1">Kons. II</text><path d="M238 95 L250 95" stroke="#0F172A" stroke-width="2.5"/><polygon points="252,95 245,90 245,100" fill="#0F172A"/><rect x="254" y="66" width="50" height="58" rx="10" fill="#FCE7F3" stroke="#BE185D" stroke-width="2"/><text x="279" y="92" text-anchor="middle" font-size="12" font-weight="bold" fill="#831843">Elang</text><text x="279" y="110" text-anchor="middle" font-size="10" font-weight="bold" fill="#BE185D">Puncak</text><text x="160" y="162" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">Aliran Energi Rantai Makanan</text></svg>',
+    source: "seeded",
+  },
+  {
+    slug: "kutub-magnet-batang",
+    title: "Interaksi Kutub Magnet Batang (Utara & Selatan)",
+    subject: "IPAS",
+    grade: 4,
+    tags: ["ipas", "magnet", "kutub", "gaya", "tarik-menarik"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#FFF1E6" stroke="#FDBA74" stroke-width="2"/><rect x="28" y="70" width="56" height="44" fill="#E11D48" stroke="#0F172A" stroke-width="2"/><rect x="84" y="70" width="56" height="44" fill="#0284C7" stroke="#0F172A" stroke-width="2"/><text x="56" y="97" text-anchor="middle" font-size="15" font-weight="bold" fill="#FFFFFF">U</text><text x="112" y="97" text-anchor="middle" font-size="15" font-weight="bold" fill="#FFFFFF">S</text><rect x="180" y="70" width="56" height="44" fill="#E11D48" stroke="#0F172A" stroke-width="2"/><rect x="236" y="70" width="56" height="44" fill="#0284C7" stroke="#0F172A" stroke-width="2"/><text x="208" y="97" text-anchor="middle" font-size="15" font-weight="bold" fill="#FFFFFF">U</text><text x="264" y="97" text-anchor="middle" font-size="15" font-weight="bold" fill="#FFFFFF">S</text><path d="M146 92 L174 92" stroke="#047857" stroke-width="3"/><polygon points="144,92 152,86 152,98" fill="#047857"/><polygon points="176,92 168,86 168,98" fill="#047857"/><text x="160" y="156" text-anchor="middle" font-size="13" font-weight="bold" fill="#0F172A">Kutub Tidak Senama: S dan U</text></svg>',
+    source: "seeded",
+  },
+  {
+    slug: "roda-warna-primer",
+    title: "Lingkaran Warna Primer (Merah, Kuning, Biru)",
+    subject: "Seni Rupa",
+    grade: 3,
+    tags: ["seni-rupa", "warna", "primer", "sekunder"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#FFF7D6" stroke="#FCD34D" stroke-width="2"/><circle cx="160" cy="64" r="34" fill="#EF4444" fill-opacity="0.85" stroke="#0F172A" stroke-width="2"/><circle cx="128" cy="118" r="34" fill="#FACC15" fill-opacity="0.85" stroke="#0F172A" stroke-width="2"/><circle cx="192" cy="118" r="34" fill="#0284C7" fill-opacity="0.85" stroke="#0F172A" stroke-width="2"/><text x="160" y="60" text-anchor="middle" font-size="12" font-weight="bold" fill="#FFFFFF">Merah</text><text x="116" y="128" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">Kuning</text><text x="204" y="128" text-anchor="middle" font-size="12" font-weight="bold" fill="#FFFFFF">Biru</text><text x="160" y="178" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">3 Warna Primer Dasar</text></svg>',
+    source: "seeded",
+  },
+  {
+    slug: "arah-mata-angin",
+    title: "Kompas 8 Arah Mata Angin",
+    subject: "Matematika",
+    grade: 3,
+    tags: ["denah", "kompas", "arah-mata-angin", "utara", "selatan"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#EBF7FF" stroke="#7DD3FC" stroke-width="2"/><circle cx="160" cy="100" r="62" fill="#FFFFFF" stroke="#0369A1" stroke-width="2.5"/><polygon points="160,44 150,100 170,100" fill="#E11D48"/><polygon points="160,156 150,100 170,100" fill="#0284C7"/><line x1="104" y1="100" x2="216" y2="100" stroke="#0F172A" stroke-width="2"/><circle cx="160" cy="100" r="5" fill="#0F172A"/><text x="160" y="34" text-anchor="middle" font-size="13" font-weight="bold" fill="#E11D48">Utara (U)</text><text x="160" y="179" text-anchor="middle" font-size="13" font-weight="bold" fill="#0369A1">Selatan (S)</text><text x="252" y="104" text-anchor="middle" font-size="13" font-weight="bold" fill="#0F172A">Timur (T)</text><text x="68" y="104" text-anchor="middle" font-size="13" font-weight="bold" fill="#0F172A">Barat (B)</text></svg>',
+    source: "seeded",
+  },
+  {
+    slug: "jenis-sudut-geometri",
+    title: "Perbandingan Sudut Lancip, Siku-Siku, dan Tumpul",
+    subject: "Matematika",
+    grade: 4,
+    tags: ["sudut", "lancip", "siku-siku", "tumpul", "geometri"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#F3EEFF" stroke="#C4B5FD" stroke-width="2"/><line x1="28" y1="130" x2="96" y2="130" stroke="#0F172A" stroke-width="3"/><line x1="28" y1="130" x2="72" y2="74" stroke="#0284C7" stroke-width="3"/><text x="62" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">Lancip (&lt;90°)</text><line x1="126" y1="130" x2="192" y2="130" stroke="#0F172A" stroke-width="3"/><line x1="126" y1="130" x2="126" y2="66" stroke="#047857" stroke-width="3"/><rect x="126" y="114" width="16" height="16" fill="none" stroke="#047857" stroke-width="2"/><text x="158" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">Siku (90°)</text><line x1="246" y1="130" x2="298" y2="130" stroke="#0F172A" stroke-width="3"/><line x1="246" y1="130" x2="216" y2="76" stroke="#E11D48" stroke-width="3"/><text x="260" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#0F172A">Tumpul (&gt;90°)</text></svg>',
+    source: "seeded",
+  },
+  {
+    slug: "tangga-satuan-panjang",
+    title: "Tangga Konversi Satuan Panjang (km sampai mm)",
+    subject: "Matematika",
+    grade: 4,
+    tags: ["satuan-panjang", "meter", "sentimeter", "konversi"],
+    svg_code:
+      '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="308" height="188" rx="14" fill="#E9FBF3" stroke="#6EE7B7" stroke-width="2"/><path d="M36 42 H76 V62 H112 V82 H148 V102 H184 V122 H220 V142 H256 V162 H292" fill="none" stroke="#047857" stroke-width="3"/><text x="56" y="36" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">km</text><text x="94" y="56" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">hm</text><text x="130" y="76" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">dam</text><text x="166" y="96" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369A1">m</text><text x="202" y="116" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">dm</text><text x="238" y="136" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">cm</text><text x="274" y="156" text-anchor="middle" font-size="11" font-weight="bold" fill="#0F172A">mm</text><text x="94" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369A1">Naik 1 = ÷ 10</text><text x="238" y="48" text-anchor="middle" font-size="11" font-weight="bold" fill="#B45309">Turun 1 = × 10</text></svg>',
+    source: "seeded",
+  },
 ];
 
 export function normalizeSvgSlug(raw: string): string {

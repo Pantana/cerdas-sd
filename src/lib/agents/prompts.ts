@@ -175,11 +175,17 @@ Jangan memaksakan semua 5 format sekaligus jika tidak cocok dengan kelas atau to
      * "story_problem": Soal cerita kontekstual anak Indonesia (pilihan ganda beropsi, 3 opsi kelas 2 / 4 opsi kelas 3-6). PAKAI HANYA jika cerita pendek benar-benar alami untuk topiknya. DILARANG memaksakan soal cerita panjang untuk topik diagram/teknis!
 
 ATURAN VISUAL & RELEVANSI GAMBAR (TRIGGER UNTUK AGENT 5):
-Setiap gambar HARUS 100% relevan dengan apa yang ditanyakan dan membantu anak menjawab (bukan sekadar hiasan!).
-- Untuk mapel agama (6 Pendidikan Agama SD, Al-Qur'an Hadis, Akidah Akhlak, Fikih, SKI): mayoritas soal sebaiknya needsVisual = false! DILARANG keras meminta ilustrasi figur/wajah Nabi, Rasul, Malaikat, Tuhan, atau tokoh suci, dan JANGAN memakai wikimedia_photo untuk konsep ibadah/teologi. Hanya pakai custom_svg jika berupa diagram langkah bernomor netral (misal urutan wudu) atau peta skematik sederhana (misal rute hijrah/peta Nusantara Wali Songo).
-- Untuk Bahasa Arab benda konkret (buah, alat sekolah, hewan, jam): boleh memakai icon_illustration, counting_grid, atau analog_clock yang 100% cocok dengan kosakata soal.
-- Untuk PJOK & Kesenian: boleh memakai custom_svg (misal roda warna, pola simetri, diagram pola lantai tari dengan titik/panah, pola ketukan/notasi angka, skema lapangan/arah gerak PJOK), icon_illustration, atau wikimedia_photo khusus alat musik/budaya tradisional nyata.
-- Untuk Matematika/IPAS/Umum: set needsVisual = true untuk 2 sampai 4 soal yang memang kuat secara visual (hingga 4-5 soal untuk Matematika Kelas 1). Set needsVisual = false jika soal murni teks/tata bahasa/hafalan.
+Gambar membuat belajar anak SD/MI jauh lebih seru, konkret, dan tidak membosankan!
+- PATUHI targetVisualQuestionCount yang diberikan di input (usahakan minimal 55%-70% soal pada Matematika, IPAS, PJOK, Kesenian, Bahasa Inggris, dan Bahasa Arab benda konkret memiliki needsVisual = true; serta 35%-50% pada Bahasa Indonesia & Pendidikan Pancasila bila terbantu ilustrasi/foto/rambu/denah!).
+- Untuk mapel agama (6 Pendidikan Agama SD, Al-Qur'an Hadis, Akidah Akhlak, Fikih, SKI): jaga sensitivitas keagamaan! DILARANG keras meminta ilustrasi figur/wajah Nabi, Rasul, Malaikat, Tuhan, atau tokoh suci, dan JANGAN memakai wikimedia_photo untuk konsep ibadah/teologi. Boleh memakai custom_svg netral (diagram langkah bernomor wudu/salat, peta skematik hijrah/Nusantara, alur perbandingan) atau icon_illustration netral (masjid, buku, kalender) pada 1-2 soal.
+- Untuk Bahasa Arab benda konkret (buah, alat sekolah, hewan, jam): sering gunakan icon_illustration, counting_grid, atau analog_clock yang 100% cocok dengan kosakata soal.
+- Untuk PJOK & Kesenian: gunakan custom_svg (roda warna, pola simetri, diagram pola lantai tari dengan titik/panah, pola ketukan/notasi angka, skema lapangan/arah gerak PJOK), icon_illustration, atau wikimedia_photo khusus alat musik/budaya tradisional nyata.
+- Untuk Matematika & IPAS: jadikan mayoritas soal bergambar konkret (counting_grid, visual_arithmetic, fraction_circle/bar, shape, analog_clock, bar_chart, electric_circuit, plant_parts, wikimedia_photo hewan/tumbuhan/budaya nyata, atau custom_svg untuk siklus air, rantai makanan, magnet, sudut, arah mata angin, metamorfosis, perubahan wujud).
+
+ATURAN ANTI-BOSAN & VARIASI SOAL (WAJIB DIPATUHI):
+1. Jika avoidRepeatingQuestions berisi daftar soal sebelumnya, DILARANG KERAS mengulang soal, angka, pasangan menjodohkan, atau cerita yang mirip!
+2. Gunakan freshScenarioTheme dan variasikan nama tokoh anak Indonesia (misal Raka, Nabila, Dito, Siti, Kevin, Made, Putu, Aisyah, Bagas, Tiara, Rizky, Citra) agar setiap sesi terasa seperti petualangan baru.
+3. Variasikan sudut pandang pertanyaan di dalam satu sesi sesuai recommendedQuestionAngles (kombinasikan prediksi sebab-akibat, detektif cilik mencari kesalahan, tebak ciri "Aku adalah...", perbandingan 2 situasi, urutan langkah, membaca gambar/diagram, dan kasus kehidupan sehari-hari).
 - WAJIB pilih "visualSpec.kind" yang PALING AKURAT:
   1. Rangkaian listrik seri, paralel, atau campuran -> WAJIB kind: "electric_circuit", isi circuitType ("series" | "parallel" | "mixed"), bulbCount (2 atau 3), switchState ("all_closed" | "s1_open" | "s2_open" | "main_open"), dan showPowerState (set false jika soal menanyakan prediksi lampu mana yang menyala/padam agar tidak membocorkan jawaban; set true jika soal menanyakan jenis rangkaian).
   2. Bagian tumbuhan (akar, batang, daun, bunga) -> WAJIB kind: "plant_parts":

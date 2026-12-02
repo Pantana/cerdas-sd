@@ -64,6 +64,38 @@ type AppStage =
   | "student-report"
   | "teacher";
 
+const RECENT_PROMPTS_STORAGE_KEY = "cerdassd_recent_prompts_v1";
+
+function readRecentPromptsForScope(scopeKey: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_PROMPTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, string[]>;
+    const list = parsed?.[scopeKey];
+    return Array.isArray(list) ? list.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendRecentPromptsForScope(scopeKey: string, prompts: string[]): void {
+  if (typeof window === "undefined" || prompts.length === 0) return;
+  try {
+    const raw = window.localStorage.getItem(RECENT_PROMPTS_STORAGE_KEY);
+    const parsed: Record<string, string[]> = raw ? JSON.parse(raw) : {};
+    const prev = Array.isArray(parsed[scopeKey]) ? parsed[scopeKey] : [];
+    const cleanedNew = prompts
+      .map((p) => p.trim().slice(0, 140))
+      .filter(Boolean);
+    const merged = Array.from(new Set([...cleanedNew, ...prev])).slice(0, 18);
+    parsed[scopeKey] = merged;
+    window.localStorage.setItem(RECENT_PROMPTS_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {
+    // Abaikan bila localStorage penuh
+  }
+}
+
 async function safeParseJson<T>(res: Response): Promise<T> {
   const raw = await res.text();
   try {
@@ -383,6 +415,8 @@ export default function HomePage() {
     setIsLoadingVisuals(false);
 
     try {
+      const activeScopeKey = buildScopeKey(schoolTrack, grade, subject);
+      const recentPrompts = readRecentPromptsForScope(activeScopeKey);
       const step3 = await callStepApi<{ questionBank: QuestionBankOutput }>({
         step: "questions",
         schoolTrack,
@@ -393,11 +427,17 @@ export default function HomePage() {
         syllabus,
         material,
         previousFeedback: feedback,
+        recentQuestionPrompts: recentPrompts,
+        variationSeed: Date.now(),
       });
 
       if (runTokenRef.current !== runToken) return;
 
       const questionBank = step3.questionBank;
+      appendRecentPromptsForScope(
+        activeScopeKey,
+        questionBank.questions.map((q) => q.prompt)
+      );
       let finalQuestions: GeneratedQuestion[] = questionBank.questions;
       let auditedCount = 0;
       let revisedCount = 0;

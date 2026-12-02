@@ -34,6 +34,8 @@ interface StepRequestBody {
   questionCount?: number;
   sessionNumber?: number;
   previousFeedback?: AdaptiveFeedbackBundle;
+  recentQuestionPrompts?: string[];
+  variationSeed?: number;
   syllabus?: SyllabusOutput;
   material?: MaterialOutput;
   questions?: GeneratedQuestion[];
@@ -137,6 +139,11 @@ export async function POST(request: Request) {
           syllabus: body.syllabus,
           material: body.material,
           previousFeedback: body.previousFeedback,
+          recentQuestionPrompts: Array.isArray(body.recentQuestionPrompts)
+            ? body.recentQuestionPrompts.map(String)
+            : undefined,
+          variationSeed:
+            typeof body.variationSeed === "number" ? body.variationSeed : undefined,
         });
         return NextResponse.json({ questionBank }, { status: 200 });
       }
