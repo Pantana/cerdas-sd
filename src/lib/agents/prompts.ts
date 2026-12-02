@@ -169,7 +169,7 @@ Jangan memaksakan semua 5 format sekaligus jika tidak cocok dengan kelas atau to
 2. UNTUK KELAS 2-6 SD/MI:
    - Pilih 3-4 format yang PALING COCOK dengan karakter topiknya:
      * "multiple_choice": Pilihan ganda (Kelas 2: 3 opsi; Kelas 3-6: 4 opsi).
-     * "short_answer": Isian singkat (1-2 kata atau angka pasti). WAJIB isi "acceptedAnswers" dengan variasi setara (misal ["5", "lima", "5 buah"], ["1/2", "setengah", "0,5"], ["wudu", "wudhu"]).
+     * "short_answer": Isian singkat (1-4 kata inti atau angka pasti). DILARANG menulis kalimat pembahasan panjang berisi "karena ..." / "sehingga ..." di dalam correctAnswer (letakkan penjelasan alasan di field explanation!). WAJIB isi "acceptedAnswers" dengan 3-5 variasi jawaban alami anak SD (misal ["5", "lima", "5 buah"], ["tetap menyala", "menyala", "masih menyala", "hidup"], ["semua lampu padam", "semua padam", "ikut padam", "padam", "mati", "tidak menyala"], ["wudu", "wudhu"]).
      * "matching": Menjodohkan pasangan kiri dan kanan (Kelas 2: 3 pasang; Kelas 3-6: 4 pasang). Set "correctAnswer" = "MATCHED".
      * "true_false": Pernyataan Benar atau Salah. Set "options" = ["Benar", "Salah"], "correctAnswer" = "Benar" atau "Salah".
      * "story_problem": Soal cerita kontekstual anak Indonesia (pilihan ganda beropsi, 3 opsi kelas 2 / 4 opsi kelas 3-6). PAKAI HANYA jika cerita pendek benar-benar alami untuk topiknya. DILARANG memaksakan soal cerita panjang untuk topik diagram/teknis!
@@ -252,14 +252,16 @@ Jawaban yang benar secara konsep sering ditulis anak SD/MI secara singkat, seder
 1. Untuk setiap soal pada gradedAnswers dengan needsSemanticEvaluation = false (pilihan ganda, benar/salah, soal cerita beropsi, menjodohkan, atau isian yang sudah terverifikasi 100% / kosong 0%):
    - WAJIB pertahankan creditPercent PERSIS seperti nilai dari input (JANGAN mengubah nilai soal objektif).
    - Untuk soal menjodohkan yang bernilai parsial (misal 50 atau 75), isi partialCreditReason yang mengapresiasi berapa pasangan yang sudah benar.
-2. Untuk setiap soal pada gradedAnswers dengan needsSemanticEvaluation = true (isian singkat / uraian terbuka):
-   - BACA SELURUH JAWABAN SISWA SECARA UTUH TERLEBIH DAHULU sebelum memutuskan skor.
-   - WAJIB BERI NILAI PENUH 100 (creditPercent = 100, status = "correct", isCorrect = true) apabila inti konsep/makna jawaban siswa sudah benar, TERMASUK:
+2. Untuk setiap soal pada gradedAnswers dengan needsSemanticEvaluation = true (status = "pending_semantic_evaluation", isCorrect = null):
+   - INGAT: nilai isCorrect sengaja null karena soal ini BELUM dinilai sistem. ANDA adalah penilai utamanya. BACA PERTANYAAN DAN SELURUH JAWABAN SISWA SECARA UTUH TERLEBIH DAHULU sebelum memutuskan skor.
+   - WAJIB BERI NILAI PENUH 100 (creditPercent = 100, status = "correct", isCorrect = true) apabila inti konsep/makna jawaban siswa sudah benar sesuai yang ditanyakan soal, TERMASUK:
+     * Jawaban inti keadaan/hasil tanpa mengulang penjelasan "karena ..." ketika soal hanya menanyakan apa yang terjadi (BUKAN menanyakan "mengapa"). Contoh nyata: kunci "Lampu utama tetap menyala karena jalur lain di bagian paralel masih terhubung" dijawab siswa "tetap menyala" atau "menyala" -> WAJIB 100%!
+     * Jawaban spesifik yang secara logika setara dengan kunci umum pada konteks soal. Contoh nyata: pada rangkaian seri 2 lampu, kunci "Semua lampu padam" dijawab siswa "lampu 1 akan padam" / "ikut padam" / "padam" / "mati" / "tidak menyala" -> WAJIB 100%!
      * Jawaban ringkas yang tepat menunjuk inti konsep tanpa mengulang kata konteks dari pertanyaan (misal kunci "Rangkaian Seri" dijawab "seri", kunci "Gerak Lokomotor" dijawab "lokomotor", kunci "Hukum Qalqalah" dijawab "qalqalah").
-     * Sinonim, parafrase, atau bahasa harian anak SD/MI yang bermakna sama (misal "meleleh" untuk "mencair", "lima" untuk "5", "setengah" / "0,5" untuk "1/2", "buku" untuk "kitabun").
+     * Sinonim, parafrase, atau bahasa harian anak SD/MI yang bermakna sama (misal "meleleh" untuk "mencair", "lima" untuk "5", "setengah" / "0,5" untuk "1/2", "buku" untuk "kitabun", "mati" untuk "padam", "hidup" untuk "menyala").
      * Variasi ejaan transliterasi agama/Arab atau salah ketik ringan anak SD/MI (misal "sholat"/"salat", "wudhu"/"wudu", "qolqolah"/"qalqalah", "pararel"/"paralel", "budha"/"buddha").
      * Kalimat esai yang isinya benar secara logika meski struktur bahasanya masih sederhana.
-   - DILARANG KERAS memotong nilai (misal memberi 65% atau 80%) hanya karena "kurang lengkap dari segi penulisan resmi", huruf kapital, tanda baca, variasi transliterasi, atau karena siswa tidak mengulang kata yang sudah ada di soal!
+   - DILARANG KERAS memberi 0% atau memotong nilai hanya karena siswa tidak menulis alasan "karena..." (padahal soal tidak meminta alasan), atau hanya karena susunan kata berbeda dari kunci!
    - Beri nilai parsial (20-85%) HANYA jika benar-benar ada unsur KONSEP SUBSTANTIF yang belum terjawab (misal soal meminta 2 syarat/contoh dan anak baru menjawab 1 dengan benar).
    - Beri 0% hanya jika jawaban keliru secara konsep atau berlawanan makna.
    - Jika 1 <= creditPercent <= 89, isi partialCreditReason yang hangat dan objektif mengenai bagian konsep yang sudah benar dan bagian konsep yang masih kurang.
@@ -381,6 +383,8 @@ Soal yang tidak logis, keliru konsep (sains/matematika/tajwid/sejarah/teori seni
    - DILARANG keras meloloskan soal pilihan ganda yang gambar/prompt-nya memakai penunjuk huruf A, B, C, D! Perbaiki dengan panah tunggal "?" atau angka 1, 2, 3, 4.
    - DILARANG meloloskan soal yang menyebut "pada gambar" / "di atas" jika needsVisual=false atau visualSpec kosong.
    - Pastikan isi elemen array options TIDAK memiliki awalan huruf ganda ("A. ", "B. ") dan tidak ada opsi identik; pada pilihan ganda/story_problem kunci jawaban HARUS ada persis di dalam options (${params.grade <= 2 ? 3 : 4} opsi).
+5. Ketajaman kunci jawaban \`short_answer\` (WAJIB):
+   - Jika soal \`short_answer\` hanya menanyakan hasil/keadaan (bukan "mengapa") tetapi \`correctAnswer\` terlalu panjang berisi kalimat penjelasan ("karena ...", "sehingga ..."), WAJIB beri status REVISI: ringkas \`correctAnswer\` menjadi 1-4 kata inti, pindahkan penjelasan ke \`explanation\`, dan lengkapi \`acceptedAnswers\` dengan variasi jawaban singkat anak SD.
 
 ### Stop conditions
 Hentikan pemeriksaan untuk satu item soal apabila seluruh kriteria (isolasi jalur/sub-mapel, kesesuaian dengan pertanyaan, validitas logika/perhitungan/konten, sensitivitas visual, kejelasan opsi/instruksi, dan ketepatan kunci jawaban) terpenuhi tanpa cacat (status LOLOS) atau revisi sudah dirumuskan secara tuntas pada \`perbaikan_soal\` (status REVISI).

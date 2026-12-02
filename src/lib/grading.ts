@@ -197,6 +197,130 @@ const CONTEXT_HEAD_NOUNS = new Set([
 
 const NEGATION_WORDS = new Set(["tidak", "bukan", "belum", "tanpa", "jangan", "tak", "bkn", "tdk"]);
 
+// Kata keterangan/penghubung umum pada jawaban kalimat anak yang tidak mengubah inti predikat/keadaan.
+const OUTCOME_MODIFIER_WORDS = new Set([
+  "akan",
+  "ikut",
+  "tetap",
+  "masih",
+  "menjadi",
+  "jadi",
+  "juga",
+  "semua",
+  "semuanya",
+  "seluruh",
+  "seluruhnya",
+  "lain",
+  "lainnya",
+  "utama",
+  "tersebut",
+  "yang",
+  "di",
+  "ke",
+  "pada",
+  "nya",
+  "pasti",
+  "langsung",
+  "segera",
+  "otomatis",
+  "total",
+]);
+
+const REASON_PROMPT_PATTERN = /\b(mengapa|kenapa|apa sebab|sebabnya|jelaskan alasan|alasannya|bagaimana cara kerja)\b/i;
+const EXPLANATION_TAIL_PATTERN = /\b(karena|dikarenakan|sebab|sehingga|akibatnya|supaya|agar|oleh sebab itu|sebabnya)\b.*$/i;
+
+// Pasangan keadaan biner yang sangat sering muncul pada soal IPA/IPAS SD (terutama rangkaian listrik).
+const STATE_ON_PATTERN = /\b(menyala|nyala|hidup|terang)\b/;
+const STATE_OFF_PATTERN = /\b(padam|mati|gelap|redup total|berhenti menyala|putus arus)\b/;
+const MIXED_CONTRAST_PATTERN = /\b(sedangkan|sementara|namun|tetapi|tapi|hanya\s+lampu\s+\d|kecuali)\b/;
+
+function stripExplanationTail(normText: string, questionPrompt: string): string {
+  // Jika pertanyaan memang meminta alasan ("mengapa"/"kenapa"), jangan potong klausa "karena ...".
+  if (REASON_PROMPT_PATTERN.test(questionPrompt)) {
+    return normText;
+  }
+  const mainClause = normText.replace(EXPLANATION_TAIL_PATTERN, "").trim();
+  return mainClause.length >= 2 ? mainClause : normText;
+}
+
+type BinaryLightState = "ON" | "OFF" | "MIXED" | "NONE";
+
+function detectSingleBinaryLightState(normText: string): BinaryLightState {
+  if (!normText) return "NONE";
+  if (MIXED_CONTRAST_PATTERN.test(normText)) return "MIXED";
+
+  // Cek bentuk negasi eksplisit terlebih dahulu ("tidak menyala" -> OFF, "tidak padam" -> ON)
+  const negatedOn = /\b(tidak|tak|tdk|bukan|belum)\s+(lagi\s+|bisa\s+|dapat\s+|ikut\s+|akan\s+)?(menyala|nyala|hidup)\b/.test(
+    normText
+  );
+  const negatedOff = /\b(tidak|tak|tdk|bukan|belum)\s+(ikut\s+|akan\s+)?(padam|mati)\b/.test(
+    normText
+  );
+
+  // Hapus frasa negasi agar tidak terhitung dua kali
+  const withoutNegated = normText
+    .replace(
+      /\b(tidak|tak|tdk|bukan|belum)\s+(lagi\s+|bisa\s+|dapat\s+|ikut\s+|akan\s+)?(menyala|nyala|hidup|padam|mati)\b/g,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const hasPositiveOn = STATE_ON_PATTERN.test(withoutNegated) || negatedOff;
+  const hasPositiveOff = STATE_OFF_PATTERN.test(withoutNegated) || negatedOn;
+
+  if (hasPositiveOn && hasPositiveOff) return "MIXED";
+  if (hasPositiveOn) return "ON";
+  if (hasPositiveOff) return "OFF";
+  return "NONE";
+}
+
+function isPureLightStateEquivalent(
+  normStudent: string,
+  normRefMain: string,
+  questionPrompt: string
+): boolean {
+  // Jangan berlaku jika pertanyaan menanyakan alasan ("mengapa"/"kenapa")
+  if (REASON_PROMPT_PATTERN.test(questionPrompt)) return false;
+
+  const refState = detectSingleBinaryLightState(normRefMain);
+  if (refState !== "ON" && refState !== "OFF") return false;
+
+  const studentState = detectSingleBinaryLightState(normStudent);
+  if (studentState !== refState) return false;
+
+  // Guardrail: jika kunci menyebut angka lampu spesifik (misal "lampu 2 padam") dan siswa menyebut
+  // angka lampu berbeda (misal "lampu 3 padam"), jangan langsung disamakan tanpa evaluasi Agent 4.
+  const refBulbNums = Array.from(normRefMain.matchAll(/\b(?:lampu|l)\s*([1-9])\b/g)).map(
+    (m) => m[1]
+  );
+  const studentBulbNums = Array.from(normStudent.matchAll(/\b(?:lampu|l)\s*([1-9])\b/g)).map(
+    (m) => m[1]
+  );
+  if (
+    refBulbNums.length > 0 &&
+    studentBulbNums.length > 0 &&
+    !studentBulbNums.every((n) => refBulbNums.includes(n))
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function extractOutcomePredicate(normText: string, promptContextTokens: Set<string>): string {
+  const tokens = normText.split(" ").filter(Boolean);
+  if (tokens.length <= 1) return normText;
+
+  const core = tokens.filter(
+    (token) =>
+      !CONTEXT_HEAD_NOUNS.has(token) &&
+      !OUTCOME_MODIFIER_WORDS.has(token) &&
+      !promptContextTokens.has(token)
+  );
+  return core.length >= 1 ? core.join(" ") : normText;
+}
+
 const TRANSLITERATION_ALIASES: [RegExp, string][] = [
   [/\bsholat\b/g, "salat"],
   [/\bshalat\b/g, "salat"],
@@ -617,18 +741,48 @@ export function isFlexibleEquivalent(
   const studentCore = extractCoreConcept(normStudent, promptContextTokens);
 
   for (const ref of references) {
-    if (studentNeg !== hasNegation(ref)) continue;
+    const refMain = stripExplanationTail(ref, questionPrompt);
 
-    const refCore = extractCoreConcept(ref, promptContextTokens);
+    // 3a. Kesetaraan keadaan biner tunggal (misal "tetap menyala" == "Lampu utama tetap menyala karena...",
+    //     atau "lampu 1 akan padam" == "Semua lampu padam" / "tidak menyala").
+    if (isPureLightStateEquivalent(normStudent, refMain, questionPrompt)) {
+      return true;
+    }
+
+    if (studentNeg !== hasNegation(refMain)) continue;
+
+    // 3b. Cocok langsung dengan klausa utama kunci (setelah menghapus ekor penjelasan "karena ...")
+    if (normStudent === refMain) {
+      return true;
+    }
+
+    const refCore = extractCoreConcept(refMain, promptContextTokens);
     if (studentCore && refCore && studentCore === refCore) {
       return true;
     }
 
+    // 3c. Cocok pada predikat inti (mengabaikan kata bantu "akan/ikut/tetap/semua" & subjek yang sudah disebut di soal)
+    //     Guardrail: jangan samakan jika kedua sisi mengandung angka berbeda (misal "lampu 1" vs "lampu 2").
+    const studentPred = extractOutcomePredicate(normStudent, promptContextTokens);
+    const refPred = extractOutcomePredicate(refMain, promptContextTokens);
+    const hasConflictingDigits = /\d/.test(normStudent) && /\d/.test(refMain) &&
+      (normStudent.match(/\d+/g) ?? []).join(",") !== (refMain.match(/\d+/g) ?? []).join(",");
+    if (
+      !hasConflictingDigits &&
+      studentPred &&
+      refPred &&
+      studentPred.length >= 4 &&
+      studentPred === refPred &&
+      !REASON_PROMPT_PATTERN.test(questionPrompt)
+    ) {
+      return true;
+    }
+
     // Toleransi salah ketik ringan untuk jawaban teks non-bilangan (baik bentuk penuh maupun bentuk inti konsep).
-    if (!/\d/.test(ref) && !/\d/.test(normStudent)) {
-      if (ref.length >= 5) {
-        const maxEdits = ref.length >= 9 ? 2 : 1;
-        if (levenshteinDistance(normStudent, ref) <= maxEdits) {
+    if (!/\d/.test(refMain) && !/\d/.test(normStudent)) {
+      if (refMain.length >= 5) {
+        const maxEdits = refMain.length >= 9 ? 2 : 1;
+        if (levenshteinDistance(normStudent, refMain) <= maxEdits) {
           return true;
         }
       }

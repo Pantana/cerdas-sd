@@ -691,11 +691,19 @@ export async function orchestrateEvaluation(
 
   const cognitiveProfile = getGradeCognitiveProfile(grade, schoolTrack);
 
-  // Jangan kirim angka heuristik kasar (misal 65%) ke Agent 4 untuk soal terbuka agar tidak membiasakan skor
+  // Jangan kirim isCorrect=false ataupun angka heuristik kasar ke Agent 4 untuk soal terbuka,
+  // agar Agent 4 tidak ikut-ikutan memberi 0% sebelum membaca makna jawaban siswa secara adil.
+  const objectiveItems = deterministicGrades.filter((item) => !item.needsSemanticEvaluation);
+  const pendingSemanticCount = deterministicGrades.length - objectiveItems.length;
+  const objectiveOnlyCorrectCount = objectiveItems.filter(
+    (item) => item.creditPercent === 100
+  ).length;
+
   const gradedAnswersForAgent4 = deterministicGrades.map((item) =>
     item.needsSemanticEvaluation
       ? {
           ...item,
+          isCorrect: null,
           creditPercent: null,
           status: "pending_semantic_evaluation",
         }
@@ -714,9 +722,14 @@ export async function orchestrateEvaluation(
       learningObjectives: syllabus.learningObjectives,
     },
     objectiveScoreSummary: {
-      score,
-      correctCount,
+      objectiveEvaluatedCount: objectiveItems.length,
+      objectiveCorrectCount: objectiveOnlyCorrectCount,
+      pendingSemanticEvaluationCount: pendingSemanticCount,
       totalQuestions: deterministicGrades.length,
+      note:
+        pendingSemanticCount > 0
+          ? "Soal berstatus pending_semantic_evaluation belum dinilai; nilai secara independen berdasarkan makna jawaban siswa."
+          : `Skor objektif awal ${score} (${correctCount}/${deterministicGrades.length}).`,
     },
     gradedAnswers: gradedAnswersForAgent4,
   });
