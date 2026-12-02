@@ -1,20 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Nunito, Quicksand } from "next/font/google";
 import "./globals.css";
-
-const nunito = Nunito({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-nunito",
-  display: "swap",
-});
-
-const quicksand = Quicksand({
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-quicksand",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "CerdasSD: Latihan Ulangan Interaktif SD & MI Kelas 1-6",
@@ -35,7 +20,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${nunito.variable} ${quicksand.variable}`}>
+    <html lang="id">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700&display=swap"
+        />
+      </head>
       <body className="min-h-screen bg-cream text-slate-900 font-sans antialiased selection:bg-sky-200">
         {children}
       </body>
