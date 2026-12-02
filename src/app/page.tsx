@@ -41,6 +41,7 @@ import {
   normalizeDisplayName,
   readActiveStudent,
   recordQuizAttempt,
+  syncAllLocalDataToSupabase,
   toStudentKey,
   upsertStudentProfile,
 } from "@/lib/student-store";
@@ -222,6 +223,9 @@ export default function HomePage() {
     if (resolved.changed) {
       setSubject(resolved.subject);
     }
+
+    // Otomatis unggah data siswa & nilai yang sempat tersimpan di localStorage ke Supabase saat aplikasi dibuka
+    void syncAllLocalDataToSupabase();
   }, []);
 
   // Deteksi profil siswa terdaftar dari Supabase saat mengetik nama (debounced) agar kelas otomatis cocok

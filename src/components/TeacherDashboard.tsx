@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  CloudUpload,
   Copy,
   Download,
   FileSpreadsheet,
@@ -30,6 +31,7 @@ import {
   fetchAllAttempts,
   fetchAllStudents,
   resetAllReportData,
+  syncAllLocalDataToSupabase,
   updateStudentClass,
 } from "@/lib/student-store";
 import { isSupabaseBrowserConfigured } from "@/lib/supabase";
@@ -86,6 +88,7 @@ export default function TeacherDashboard({
   } | null>(null);
   const [pendingDeleteAttemptId, setPendingDeleteAttemptId] = useState<string | null>(null);
   const [deletingAttemptId, setDeletingAttemptId] = useState<string | null>(null);
+  const [syncingToCloud, setSyncingToCloud] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState("");
   const [resettingAll, setResettingAll] = useState(false);
 
@@ -298,11 +301,44 @@ export default function TeacherDashboard({
     }
   };
 
+  const handleSyncLocalToSupabase = useCallback(async (showBanner = true) => {
+    setSyncingToCloud(true);
+    try {
+      const res = await syncAllLocalDataToSupabase();
+      if (res.supabaseConfigured) {
+        setSupabaseEnabled(true);
+      }
+      if (!showBanner) return;
+
+      if (!res.supabaseConfigured) {
+        setDataStatusMsg({
+          type: "warn",
+          text: "Server belum mendeteksi konfigurasi Supabase. Pastikan SUPABASE_URL dan SUPABASE_PUBLISHABLE_KEY sudah dipasang di Vercel lalu Redeploy.",
+        });
+      } else if (res.syncedToSupabase) {
+        setDataStatusMsg({
+          type: "ok",
+          text:
+            res.syncedStudents === 0 && res.syncedAttempts === 0
+              ? "Supabase aktif. Belum ada data lokal baru yang perlu diunggah."
+              : `Berhasil menyinkronkan ${res.syncedStudents} profil siswa, ${res.syncedAttempts} riwayat nilai, dan ${res.syncedBadges} lencana ke Supabase.`,
+        });
+      } else {
+        setDataStatusMsg({
+          type: "err",
+          text: `Sinkronisasi sebagian/gagal: ${res.errors.join(" | ") || "Periksa izin tabel Supabase."}`,
+        });
+      }
+    } finally {
+      setSyncingToCloud(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (authorizedPin) {
-      void refreshAllData();
+      void handleSyncLocalToSupabase(false).then(() => refreshAllData());
     }
-  }, [authorizedPin, refreshAllData]);
+  }, [authorizedPin, handleSyncLocalToSupabase, refreshAllData]);
 
   useEffect(() => {
     if (!authorizedPin || !selectedStudentKey) {
@@ -581,6 +617,18 @@ export default function TeacherDashboard({
                 Buka Kunci Kelas
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => void handleSyncLocalToSupabase(true).then(() => refreshAllData())}
+              disabled={syncingToCloud || loadingData}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-sky-700 hover:bg-sky-600 border border-sky-400 text-xs font-extrabold text-white"
+            >
+              <CloudUpload
+                className={`w-4 h-4 ${syncingToCloud ? "animate-pulse" : ""}`}
+                aria-hidden="true"
+              />
+              {syncingToCloud ? "Menyinkronkan..." : "Sinkronkan ke Supabase"}
+            </button>
             <button
               type="button"
               onClick={() => void refreshAllData()}

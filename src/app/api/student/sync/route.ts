@@ -239,6 +239,12 @@ type SyncPostBody =
       profile: StudentProfile;
       attempt: QuizAttemptRecord;
       newlyEarnedBadges?: StudentBadgeRecord[];
+    }
+  | {
+      action: "sync_batch";
+      students: StudentProfile[];
+      attempts: QuizAttemptRecord[];
+      badgesByStudent: Record<string, StudentBadgeRecord[]>;
     };
 
 /**
@@ -388,6 +394,131 @@ export async function POST(request: Request) {
         supabaseConfigured: true,
         syncedToSupabase: studentRes.syncedBase && attemptOk,
         error: (!attemptOk ? attemptRes.error?.message : undefined) || badgeError,
+      });
+    }
+
+    if (body.action === "sync_batch") {
+      const localStudents = Array.isArray(body.students) ? body.students : [];
+      const localAttempts = Array.isArray(body.attempts) ? body.attempts : [];
+      const badgesByStudent =
+        body.badgesByStudent && typeof body.badgesByStudent === "object"
+          ? body.badgesByStudent
+          : {};
+
+      const errors: string[] = [];
+      let syncedStudents = 0;
+      let syncedAttempts = 0;
+      let syncedBadges = 0;
+
+      // 1. Pastikan seluruh profil siswa dari attempts & localStudents tersimpan lebih dulu (untuk foreign key)
+      const studentMap = new Map<string, StudentProfile>();
+      for (const s of localStudents) {
+        if (s?.student_key) {
+          studentMap.set(s.student_key, s);
+        }
+      }
+      for (const a of localAttempts) {
+        if (a?.student_key && !studentMap.has(a.student_key)) {
+          studentMap.set(a.student_key, {
+            student_key: a.student_key,
+            display_name: a.display_name || a.student_key,
+            school_track: a.school_track === "MI" ? "MI" : "SD",
+            grade: a.grade || 4,
+            total_stars: a.stars_earned || 1,
+            spent_stars: 0,
+            avatar_id: DEFAULT_AVATAR_ID,
+            theme_id: DEFAULT_THEME_ID,
+            unlocked_items: normalizeUnlockedItems(),
+            current_streak: 1,
+            longest_streak: 1,
+            last_active_date: (a.created_at || new Date().toISOString()).slice(0, 10),
+            updated_at: a.created_at || new Date().toISOString(),
+          });
+        }
+      }
+
+      for (const profile of studentMap.values()) {
+        const res = await upsertStudentRowServerSafe(supabase, profile);
+        if (res.syncedBase) {
+          syncedStudents += 1;
+        } else if (res.error) {
+          errors.push(`student(${profile.student_key}): ${res.error}`);
+        }
+      }
+
+      // 2. Sinkronkan seluruh riwayat pengerjaan (lewati duplikat dengan aman)
+      const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+      for (const attempt of localAttempts) {
+        if (!attempt?.student_key) continue;
+        const isUuid = uuidPattern.test(String(attempt.id ?? ""));
+        const row: Record<string, unknown> = {
+          student_key: attempt.student_key,
+          display_name: attempt.display_name,
+          school_track: attempt.school_track === "MI" ? "MI" : "SD",
+          grade: attempt.grade,
+          subject: attempt.subject,
+          session_number: attempt.session_number ?? 1,
+          score: attempt.score,
+          stars_earned: Math.min(Math.max(Number(attempt.stars_earned ?? 1), 1), 3),
+          correct_count: attempt.correct_count ?? 0,
+          total_questions: attempt.total_questions ?? 0,
+          weak_topics: Array.isArray(attempt.weak_topics) ? attempt.weak_topics : [],
+          wrong_questions: Array.isArray(attempt.wrong_questions)
+            ? attempt.wrong_questions
+            : [],
+          created_at: attempt.created_at || new Date().toISOString(),
+        };
+        if (isUuid) {
+          row.id = attempt.id;
+        }
+
+        const res = await supabase.from("quiz_attempts").insert(row);
+        if (!res.error || res.error.code === "23505") {
+          syncedAttempts += 1;
+        } else {
+          errors.push(`attempt(${attempt.id}): ${res.error.message}`);
+        }
+      }
+
+      // 3. Sinkronkan seluruh lencana siswa
+      for (const [studentKey, list] of Object.entries(badgesByStudent)) {
+        if (!studentKey || !Array.isArray(list) || list.length === 0) continue;
+        const badgeRows = list.map((b) => ({
+          student_key: studentKey,
+          badge_code: b.badge_code,
+          badge_title: b.badge_title,
+          badge_description: b.badge_description ?? "",
+          subject: b.subject ?? null,
+          earned_at: b.earned_at || new Date().toISOString(),
+        }));
+
+        let badgeRes = await supabase
+          .from("student_badges")
+          .upsert(badgeRows, { onConflict: "student_key,badge_code", ignoreDuplicates: true });
+        if (badgeRes.error) {
+          badgeRes = await supabase.from("student_badges").insert(badgeRows);
+        }
+        if (!badgeRes.error || badgeRes.error.code === "23505") {
+          syncedBadges += badgeRows.length;
+        } else {
+          errors.push(`badges(${studentKey}): ${badgeRes.error.message}`);
+        }
+      }
+
+      if (errors.length > 0) {
+        console.error("[API /api/student/sync] sync_batch partial errors:", errors);
+      }
+
+      return NextResponse.json({
+        ok: true,
+        supabaseConfigured: true,
+        syncedToSupabase: errors.length === 0,
+        syncedStudents,
+        syncedAttempts,
+        syncedBadges,
+        errors: errors.slice(0, 5),
       });
     }
 

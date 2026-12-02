@@ -84,6 +84,112 @@ export async function checkServerSupabaseStatus(): Promise<boolean> {
   }
 }
 
+export interface BatchSyncSummary {
+  ok: boolean;
+  supabaseConfigured: boolean;
+  syncedToSupabase: boolean;
+  syncedStudents: number;
+  syncedAttempts: number;
+  syncedBadges: number;
+  errors: string[];
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Mengunggah seluruh data siswa, nilai latihan, dan lencana yang masih tersimpan di localStorage
+ * ke Supabase melalui server API (/api/student/sync). Aman dijalankan berulang kali (idempoten).
+ */
+export async function syncAllLocalDataToSupabase(): Promise<BatchSyncSummary> {
+  if (typeof window === "undefined") {
+    return {
+      ok: false,
+      supabaseConfigured: false,
+      syncedToSupabase: false,
+      syncedStudents: 0,
+      syncedAttempts: 0,
+      syncedBadges: 0,
+      errors: [],
+    };
+  }
+
+  const localStudents = Object.values(readLocalStudents());
+  const rawAttempts = readLocalAttempts();
+  const badgesByStudent = readLocalBadges();
+
+  // Perbaiki ID lama non-UUID (misal "att-...") di localStorage menjadi UUID v4 valid
+  // agar sinkronisasi ulang ke PostgreSQL tidak membuat duplikat ataupun gagal tipe UUID.
+  let attemptsChanged = false;
+  const normalizedAttempts = rawAttempts.map((a) => {
+    if (UUID_REGEX.test(String(a.id ?? ""))) return a;
+    attemptsChanged = true;
+    return { ...a, id: createId() };
+  });
+  if (attemptsChanged) {
+    writeLocalAttempts(normalizedAttempts);
+  }
+
+  if (localStudents.length === 0 && normalizedAttempts.length === 0) {
+    const configured = await checkServerSupabaseStatus();
+    return {
+      ok: true,
+      supabaseConfigured: configured,
+      syncedToSupabase: configured,
+      syncedStudents: 0,
+      syncedAttempts: 0,
+      syncedBadges: 0,
+      errors: [],
+    };
+  }
+
+  try {
+    const res = await fetch("/api/student/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "sync_batch",
+        students: localStudents,
+        attempts: normalizedAttempts,
+        badgesByStudent,
+      }),
+    });
+
+    const data = (await res.json()) as Partial<BatchSyncSummary> & { error?: string };
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        supabaseConfigured: Boolean(data.supabaseConfigured),
+        syncedToSupabase: false,
+        syncedStudents: 0,
+        syncedAttempts: 0,
+        syncedBadges: 0,
+        errors: [data.error || `Gagal sinkronisasi (HTTP ${res.status}).`],
+      };
+    }
+
+    return {
+      ok: true,
+      supabaseConfigured: Boolean(data.supabaseConfigured),
+      syncedToSupabase: Boolean(data.syncedToSupabase),
+      syncedStudents: Number(data.syncedStudents ?? 0),
+      syncedAttempts: Number(data.syncedAttempts ?? 0),
+      syncedBadges: Number(data.syncedBadges ?? 0),
+      errors: Array.isArray(data.errors) ? data.errors.map(String) : [],
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      supabaseConfigured: false,
+      syncedToSupabase: false,
+      syncedStudents: 0,
+      syncedAttempts: 0,
+      syncedBadges: 0,
+      errors: [err instanceof Error ? err.message : "Koneksi ke server sinkronisasi gagal."],
+    };
+  }
+}
+
 // ============================================================================
 // ACTIVE STUDENT SESSION (Browser)
 // ============================================================================
