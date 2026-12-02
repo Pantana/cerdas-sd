@@ -1,7 +1,8 @@
 import { Type, type Schema } from "@google/genai";
+import { ALL_SUBJECT_NAMES } from "@/lib/curriculum-catalog";
 
 /**
- * Structured Output JSON Schemas untuk ke-5 AI Agent pada Gemini 2.5 Flash.
+ * Structured Output JSON Schemas untuk AI Agent pada Gemini Flash.
  */
 
 // ---------------------------------------------------------------------------
@@ -10,20 +11,19 @@ import { Type, type Schema } from "@google/genai";
 export const syllabusAgentSchema: Schema = {
   type: Type.OBJECT,
   properties: {
-    grade: { type: Type.INTEGER, description: "Tingkat kelas SD (1 sampai 6)" },
+    schoolTrack: {
+      type: Type.STRING,
+      enum: ["SD", "MI"],
+      description: "Jalur satuan pendidikan: SD (SD Negeri/Umum) atau MI (Madrasah Ibtidaiyah)",
+    },
+    grade: { type: Type.INTEGER, description: "Tingkat kelas SD/MI (1 sampai 6)" },
     phase: {
       type: Type.STRING,
       enum: ["Fase A (Kelas 1-2)", "Fase B (Kelas 3-4)", "Fase C (Kelas 5-6)"],
     },
     subject: {
       type: Type.STRING,
-      enum: [
-        "Matematika",
-        "Bahasa Indonesia",
-        "IPAS",
-        "Pendidikan Pancasila",
-        "Bahasa Inggris",
-      ],
+      enum: ALL_SUBJECT_NAMES,
     },
     mainTopic: { type: Type.STRING, description: "Judul topik utama yang dipelajari" },
     capaianPembelajaran: {

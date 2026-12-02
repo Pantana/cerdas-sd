@@ -7,6 +7,7 @@ import {
   Lightbulb,
   RefreshCw,
 } from "lucide-react";
+import BidiText from "@/components/BidiText";
 import type { MaterialOutput, SyllabusOutput } from "@/types/agents";
 
 interface MaterialBriefCardProps {
@@ -53,14 +54,16 @@ export default function MaterialBriefCard({
             {MODE_LABEL[material.pedagogicalMode]}
           </span>
           <span className="text-slate-800 bg-white px-3 py-1 rounded-lg border border-slate-300">
-            Sesi #{sessionNumber} ({syllabus.phase})
+            {syllabus.schoolTrack === "MI" ? "MI" : "SD"} · Sesi #{sessionNumber} ({syllabus.phase})
           </span>
         </div>
 
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
-          {material.title}
+          <BidiText text={material.title} />
         </h1>
-        <p className="text-sm sm:text-base text-slate-800">{material.introMessage}</p>
+        <p className="text-sm sm:text-base text-slate-800">
+          <BidiText text={material.introMessage} />
+        </p>
 
         {material.remedialSpotlight && (
           <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm">
@@ -93,13 +96,15 @@ export default function MaterialBriefCard({
                 {index + 1}
               </div>
               <h2 className="font-display text-lg font-bold text-slate-900">
-                {point.title}
+                <BidiText text={point.title} />
               </h2>
-              <p className="text-sm text-slate-800 leading-relaxed">{point.explanation}</p>
+              <p className="text-sm text-slate-800 leading-relaxed">
+                <BidiText text={point.explanation} />
+              </p>
             </div>
             <div className="p-3 rounded-xl bg-mintsoft border border-emerald-300 text-xs sm:text-sm text-slate-900">
               <span className="font-extrabold text-emerald-900">Contoh: </span>
-              {point.example}
+              <BidiText text={point.example} />
             </div>
           </article>
         ))}

@@ -15,10 +15,17 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import type { EvaluationReportOutput, GradeLevel, SubjectName } from "@/types/agents";
+import BidiText from "@/components/BidiText";
+import type {
+  EvaluationReportOutput,
+  GradeLevel,
+  SchoolTrack,
+  SubjectName,
+} from "@/types/agents";
 
 interface EvaluationReportProps {
   report: EvaluationReportOutput;
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   sessionNumber: number;
@@ -46,6 +53,7 @@ const MASTERY_STYLE = {
 
 export default function EvaluationReport({
   report,
+  schoolTrack = "SD",
   grade,
   subject,
   sessionNumber,
@@ -165,7 +173,7 @@ export default function EvaluationReport({
           <div className="flex items-center gap-2">
             <Target className="w-5 h-5 text-sky-800" aria-hidden="true" />
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Peta Kemampuanmu ({subject} Kelas {grade})
+              Peta Kemampuanmu ({subject} · {schoolTrack} Kelas {grade})
             </h2>
           </div>
 
@@ -305,7 +313,7 @@ export default function EvaluationReport({
                       <div className="p-2.5 rounded-lg bg-white border border-slate-300">
                         <span className="text-slate-700 font-bold block">Jawabanmu:</span>
                         <span className="font-bold text-slate-900">
-                          {rev.studentAnswerDisplay}
+                          <BidiText text={rev.studentAnswerDisplay} />
                         </span>
                       </div>
                       <div className="p-2.5 rounded-lg bg-white border border-emerald-400">
@@ -313,7 +321,7 @@ export default function EvaluationReport({
                           Kunci Jawaban:
                         </span>
                         <span className="font-bold text-slate-900">
-                          {rev.correctAnswerDisplay}
+                          <BidiText text={rev.correctAnswerDisplay} />
                         </span>
                       </div>
                     </div>
@@ -322,9 +330,11 @@ export default function EvaluationReport({
                         Penilaian Parsial ({creditPercent}%): {rev.partialCreditReason}
                       </p>
                     )}
-                    <p className="text-slate-900 font-semibold">{rev.friendlyFeedback}</p>
+                    <p className="text-slate-900 font-semibold">
+                      <BidiText text={rev.friendlyFeedback} />
+                    </p>
                     <p className="text-xs font-bold text-sky-950 bg-skysoft border border-sky-200 px-3 py-2 rounded-lg">
-                      Tips Belajar: {rev.studyTip}
+                      Tips Belajar: <BidiText text={rev.studyTip} />
                     </p>
                   </div>
                 )}

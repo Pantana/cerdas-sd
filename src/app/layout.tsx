@@ -17,9 +17,9 @@ const quicksand = Quicksand({
 });
 
 export const metadata: Metadata = {
-  title: "CerdasSD: Latihan Ulangan Interaktif SD Kelas 1-6",
+  title: "CerdasSD: Latihan Ulangan Interaktif SD & MI Kelas 1-6",
   description:
-    "Aplikasi latihan ulangan adaptif Kurikulum Merdeka SD kelas 1-6 yang ringan, interaktif, dan ramah anak di HP Android maupun laptop.",
+    "Aplikasi latihan ulangan adaptif Kurikulum Merdeka SD Negeri dan Madrasah Ibtidaiyah (MI) kelas 1-6 yang ringan, interaktif, dan ramah anak di HP Android maupun laptop.",
 };
 
 export const viewport: Viewport = {

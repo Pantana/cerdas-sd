@@ -159,15 +159,99 @@ const CONTEXT_HEAD_NOUNS = new Set([
   "pidato",
   "sumber",
   "alat",
+  // Domain PJOK, Kesenian, Agama SD, dan Mapel Khas MI
+  "gerak",
+  "gerakan",
+  "teknik",
+  "olahraga",
+  "seni",
+  "warna",
+  "nada",
+  "irama",
+  "tari",
+  "pola",
+  "lantai",
+  "hukum",
+  "bacaan",
+  "tajwid",
+  "surah",
+  "ayat",
+  "hadis",
+  "rukun",
+  "syarat",
+  "ibadah",
+  "salat",
+  "shalat",
+  "sholat",
+  "nabi",
+  "rasul",
+  "malaikat",
+  "kitab",
+  "sifat",
+  "akhlak",
+  "adab",
+  "bahasa",
+  "arab",
+  "arti",
 ]);
 
 const NEGATION_WORDS = new Set(["tidak", "bukan", "belum", "tanpa", "jangan", "tak", "bkn", "tdk"]);
 
+const TRANSLITERATION_ALIASES: [RegExp, string][] = [
+  [/\bsholat\b/g, "salat"],
+  [/\bshalat\b/g, "salat"],
+  [/\bsolat\b/g, "salat"],
+  [/\bwudhu\b/g, "wudu"],
+  [/\bberwudhu\b/g, "berwudu"],
+  [/\btayammum\b/g, "tayamum"],
+  [/\bqolqolah\b/g, "qalqalah"],
+  [/\bqalqolah\b/g, "qalqalah"],
+  [/\bidghom\b/g, "idgham"],
+  [/\bidgom\b/g, "idgham"],
+  [/\bidzhar\b/g, "izhar"],
+  [/\bizhar\b/g, "izhar"],
+  [/\bikhfa\b/g, "ikhfa"],
+  [/\bikfa\b/g, "ikhfa"],
+  [/\bdzikir\b/g, "zikir"],
+  [/\bdzhikir\b/g, "zikir"],
+  [/\bsahadat\b/g, "syahadat"],
+  [/\bal quran\b/g, "alquran"],
+  [/\balquran\b/g, "alquran"],
+  [/\bhadits\b/g, "hadis"],
+  [/\bfiqih\b/g, "fikih"],
+  [/\baqidah\b/g, "akidah"],
+  [/\bakhlaq\b/g, "akhlak"],
+  [/\bthaharah\b/g, "taharah"],
+  [/\bthoharoh\b/g, "taharah"],
+  [/\btaharoh\b/g, "taharah"],
+  [/\bshadaqah\b/g, "sedekah"],
+  [/\bshodaqoh\b/g, "sedekah"],
+  [/\bsodaqoh\b/g, "sedekah"],
+  [/\binfaq\b/g, "infak"],
+  [/\bqurban\b/g, "kurban"],
+  [/\bromadhon\b/g, "ramadan"],
+  [/\bramadhan\b/g, "ramadan"],
+  [/\bsubuh\b/g, "subuh"],
+  [/\bshubuh\b/g, "subuh"],
+  [/\bdzuhur\b/g, "zuhur"],
+  [/\bzhuhur\b/g, "zuhur"],
+  [/\bashar\b/g, "asar"],
+  [/\bmaghrib\b/g, "magrib"],
+  [/\bisya\b/g, "isya"],
+  [/\bkhong hu cu\b/g, "khonghucu"],
+  [/\bbudha\b/g, "buddha"],
+];
+
 function normalizeText(value: string): string {
-  return value
+  let out = value
+    // Hapus harakat/diakritik Arab (tasykil) dan tatwil agar jawaban Arab berharakat/tanpa harakat tetap setara
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
     .toLowerCase()
     .trim()
-    .replace(/['"`]/g, "")
+    .replace(/['"`’‘]/g, "")
     .replace(/[-_]/g, " ")
     .replace(/[?!;:]/g, " ")
     // Pertahankan titik/koma di antara digit (desimal "0,5" / "0.5" atau ribuan "5.000"), hapus tanda baca kalimat.
@@ -175,6 +259,12 @@ function normalizeText(value: string): string {
     .replace(/[.,](?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  for (const [pattern, replacement] of TRANSLITERATION_ALIASES) {
+    out = out.replace(pattern, replacement);
+  }
+
+  return out;
 }
 
 function hasNegation(normText: string): boolean {

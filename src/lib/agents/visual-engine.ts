@@ -1,10 +1,12 @@
 import { hasGeminiApiKey, runStructuredAgent } from "@/lib/gemini";
+import { getSubjectMeta } from "@/lib/curriculum-catalog";
 import { AGENT_5_ILLUSTRATOR_PROMPT } from "@/lib/agents/prompts";
 import { visualIllustratorSchema } from "@/lib/agents/schemas";
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
 import type {
   GeneratedQuestion,
   GradeLevel,
+  SchoolTrack,
   SubjectName,
   VisualIllustration,
   VisualSpec,
@@ -81,9 +83,24 @@ const CURATED_ICONS: IconEntry[] = [
   { code: "1f682", label: "Kereta api", aliases: ["train", "kereta"] },
   { code: "2708", label: "Pesawat", aliases: ["airplane", "plane", "pesawat"] },
   { code: "1f6a2", label: "Kapal laut", aliases: ["ship", "boat", "kapal", "perahu"] },
-  { code: "1f46a", label: "Keluarga", aliases: ["family", "keluarga"] },
+  { code: "1f46a", label: "Keluarga", aliases: ["family", "keluarga", "usrah"] },
   { code: "1f1ee-1f1e9", label: "Bendera Indonesia", aliases: ["flag_id", "bendera indonesia"] },
   { code: "1f91d", label: "Kerja sama", aliases: ["handshake", "gotong royong", "kerja sama"] },
+  // PJOK, Kesenian, dan Benda Bahasa Arab / MI
+  { code: "1f3c0", label: "Bola basket", aliases: ["basketball", "bola basket", "basket"] },
+  { code: "1f3d0", label: "Bola voli", aliases: ["volleyball", "bola voli", "voli"] },
+  { code: "1f3f8", label: "Bulu tangkis", aliases: ["badminton", "bulu tangkis", "raket"] },
+  { code: "1f3c3", label: "Berlari", aliases: ["running", "run", "lari", "berlari", "olahraga"] },
+  { code: "1f3a8", label: "Palet warna", aliases: ["palette", "paint", "palet", "melukis", "warna"] },
+  { code: "1f58c", label: "Kuas lukis", aliases: ["brush", "paintbrush", "kuas"] },
+  { code: "1f3b8", label: "Gitar", aliases: ["guitar", "gitar"] },
+  { code: "1f941", label: "Gendang / drum", aliases: ["drum", "gendang", "kendang"] },
+  { code: "1f3b9", label: "Pianika / piano", aliases: ["piano", "keyboard", "pianika"] },
+  { code: "1f3ad", label: "Topeng teater", aliases: ["theater", "theatre", "teater", "drama", "topeng"] },
+  { code: "1f54c", label: "Masjid", aliases: ["mosque", "masjid", "masjidun"] },
+  { code: "1fa91", label: "Kursi", aliases: ["chair", "kursi", "kursiyyun"] },
+  { code: "1f58a", label: "Pena", aliases: ["pen", "pulpen", "qalam", "qalamun"] },
+  { code: "1f552", label: "Jam", aliases: ["clock", "jam", "saah"] },
 ];
 
 const BLOCKED_MEDIA_TERMS = [
@@ -1089,7 +1106,11 @@ function inferCircuitSpecFromText(question: GeneratedQuestion): VisualSpec | nul
 // ============================================================================
 // AGENT 5 HYBRID RESOLVER UTAMA
 // ============================================================================
+const SENSITIVE_RELIGIOUS_VISUAL_REGEX =
+  /\b(allah|tuhan|nabi|rasul|malaikat|yesus|jesus|buddha|siddhartha|dewa|bunda maria|kongzi|wajah suci|sosok suci|figur suci)\b/i;
+
 export interface VisualResolveContext {
+  schoolTrack?: SchoolTrack;
   grade?: GradeLevel;
   subject?: SubjectName;
   allowCustomSvgFallback?: boolean;
@@ -1100,6 +1121,20 @@ export async function resolveHybridVisual(
   context: VisualResolveContext = {}
 ): Promise<VisualIllustration | null> {
   if (!question.needsVisual) return null;
+
+  const subjectMeta = context.subject ? getSubjectMeta(context.subject) : undefined;
+  const isStrictReligious = Boolean(subjectMeta?.strictVisualSensitivity);
+  const visualCombinedText = `${question.visualPrompt ?? ""} ${question.visualSpec?.caption ?? ""} ${question.visualSpec?.searchQuery ?? ""}`;
+
+  // Guardrail sensitivitas agama SD & MI: cegah penggambaran figur suci atau foto keagamaan acak
+  if (isStrictReligious) {
+    if (SENSITIVE_RELIGIOUS_VISUAL_REGEX.test(visualCombinedText)) {
+      return null;
+    }
+    if (question.visualSpec?.kind === "wikimedia_photo") {
+      return null;
+    }
+  }
 
   const spec = question.visualSpec;
   const defaultCaption =

@@ -7,6 +7,10 @@ import AgentProgressLoader from "@/components/AgentProgressLoader";
 import MaterialBriefCard from "@/components/MaterialBriefCard";
 import QuizWorkspace from "@/components/QuizWorkspace";
 import EvaluationReport from "@/components/EvaluationReport";
+import {
+  buildScopeKey,
+  getFallbackValidSubject,
+} from "@/lib/curriculum-catalog";
 import type {
   AdaptiveFeedbackBundle,
   EvaluationReportOutput,
@@ -17,6 +21,7 @@ import type {
   QuestionBankOutput,
   QuizQuestionWithVisual,
   QuizSessionPayload,
+  SchoolTrack,
   StudentSubmissionItem,
   SubjectName,
   SyllabusOutput,
@@ -49,11 +54,49 @@ async function safeParseJson<T>(res: Response): Promise<T> {
 
 export default function HomePage() {
   const [stage, setStage] = useState<AppStage>("setup");
+  const [schoolTrack, setSchoolTrack] = useState<SchoolTrack>("SD");
   const [grade, setGrade] = useState<GradeLevel>(4);
   const [subject, setSubject] = useState<SubjectName>("Matematika");
   const [topicHint, setTopicHint] = useState("");
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [questionCount, setQuestionCount] = useState(5);
   const [sessionNumber, setSessionNumber] = useState(1);
+
+  const handleChangeSchoolTrack = (nextTrack: SchoolTrack) => {
+    setSchoolTrack(nextTrack);
+    setLastFeedback(undefined);
+    const resolved = getFallbackValidSubject(nextTrack, grade, subject);
+    if (resolved.changed) {
+      setSubject(resolved.subject);
+      setTopicHint("");
+      setSelectionNotice(
+        `${resolved.reason} Pilihan otomatis dipindahkan ke ${resolved.subject}.`
+      );
+    } else {
+      setSelectionNotice(null);
+    }
+  };
+
+  const handleChangeGrade = (nextGrade: GradeLevel) => {
+    setGrade(nextGrade);
+    setLastFeedback(undefined);
+    const resolved = getFallbackValidSubject(schoolTrack, nextGrade, subject);
+    if (resolved.changed) {
+      setSubject(resolved.subject);
+      setTopicHint("");
+      setSelectionNotice(
+        `${resolved.reason} Pilihan otomatis dipindahkan ke ${resolved.subject}.`
+      );
+    } else {
+      setSelectionNotice(null);
+    }
+  };
+
+  const handleChangeSubject = (nextSubject: SubjectName) => {
+    setSubject(nextSubject);
+    setLastFeedback(undefined);
+    setSelectionNotice(null);
+  };
 
   const [session, setSession] = useState<QuizSessionPayload | null>(null);
   const [questionsReady, setQuestionsReady] = useState(false);
@@ -110,6 +153,7 @@ export default function HomePage() {
     try {
       const step3 = await callStepApi<{ questionBank: QuestionBankOutput }>({
         step: "questions",
+        schoolTrack,
         grade,
         subject,
         questionCount,
@@ -135,6 +179,7 @@ export default function HomePage() {
           revisedCount: number;
         }>({
           step: "audit",
+          schoolTrack,
           grade,
           subject,
           sessionNumber: nextSessionNumber,
@@ -185,6 +230,7 @@ export default function HomePage() {
         try {
           const step5 = await callStepApi<{ visuals: VisualIllustration[] }>({
             step: "visuals",
+            schoolTrack,
             grade,
             subject,
             sessionNumber: nextSessionNumber,
@@ -237,6 +283,7 @@ export default function HomePage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        schoolTrack,
         grade,
         subject,
         topicHint: topicHint.trim() || undefined,
@@ -284,12 +331,15 @@ export default function HomePage() {
       // TAHAP CEPAT: Agent 1 (lokal 0ms pada sesi standar) + Agent 2 (Materi) dalam 1 panggilan
       let syllabus: SyllabusOutput;
       let material: MaterialOutput;
+      let scopeKey = buildScopeKey(schoolTrack, grade, subject);
       try {
         const prepared = await callStepApi<{
           syllabus: SyllabusOutput;
           material: MaterialOutput;
+          scopeKey?: string;
         }>({
           step: "prepare",
+          schoolTrack,
           grade,
           subject,
           topicHint: topicHint.trim() || undefined,
@@ -298,6 +348,7 @@ export default function HomePage() {
         });
         syllabus = prepared.syllabus;
         material = prepared.material;
+        if (prepared.scopeKey) scopeKey = prepared.scopeKey;
       } catch (err) {
         if ((err as { useDemoFallback?: boolean }).useDemoFallback) {
           await loadDemoSession(opts);
@@ -312,8 +363,10 @@ export default function HomePage() {
       const initialSession: QuizSessionPayload = {
         sessionId: `sesi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         sessionNumber: opts.nextSessionNumber,
+        schoolTrack,
         grade,
         subject,
+        scopeKey,
         isDemoMode: false,
         syllabus,
         material,
@@ -381,6 +434,7 @@ export default function HomePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          schoolTrack: session.schoolTrack,
           grade: session.grade,
           subject: session.subject,
           sessionNumber: session.sessionNumber,
@@ -399,6 +453,7 @@ export default function HomePage() {
       setReport(data);
 
       setLastFeedback({
+        scopeKey: session.scopeKey || buildScopeKey(session.schoolTrack, session.grade, session.subject),
         fromSessionNumber: session.sessionNumber,
         previousScore: data.score,
         feedbackForAgent2: data.feedbackForAgent2,
@@ -454,12 +509,17 @@ export default function HomePage() {
                 CerdasSD
               </div>
               <div className="text-xs font-bold text-slate-700">
-                Latihan Ulangan SD Kelas 1-6
+                Latihan Ulangan SD / MI Kelas 1-6
               </div>
             </div>
           </button>
 
           <div className="flex items-center gap-2">
+            {session && stage !== "setup" && (
+              <span className="hidden sm:inline-block text-xs font-extrabold px-2.5 py-1 rounded-md bg-skysoft text-sky-900 border border-sky-300">
+                {session.schoolTrack} Kelas {session.grade} · {session.subject}
+              </span>
+            )}
             {session?.isDemoMode && stage !== "setup" && (
               <span className="hidden sm:inline-block text-xs font-extrabold px-2.5 py-1 rounded-md bg-sunny text-slate-900 border border-amber-400">
                 Mode Contoh
@@ -493,12 +553,15 @@ export default function HomePage() {
 
         {stage === "setup" && (
           <SetupScreen
+            schoolTrack={schoolTrack}
             grade={grade}
             subject={subject}
             topicHint={topicHint}
             questionCount={questionCount}
-            onChangeGrade={setGrade}
-            onChangeSubject={setSubject}
+            selectionNotice={selectionNotice}
+            onChangeSchoolTrack={handleChangeSchoolTrack}
+            onChangeGrade={handleChangeGrade}
+            onChangeSubject={handleChangeSubject}
             onChangeTopicHint={setTopicHint}
             onChangeQuestionCount={setQuestionCount}
             onStart={handleStartInitial}
@@ -545,6 +608,7 @@ export default function HomePage() {
         {stage === "report" && report && session && (
           <EvaluationReport
             report={report}
+            schoolTrack={session.schoolTrack}
             grade={session.grade}
             subject={session.subject}
             sessionNumber={session.sessionNumber}

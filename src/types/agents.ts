@@ -1,11 +1,36 @@
 export type GradeLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
+export type SchoolTrack = "SD" | "MI";
+
+export type SubjectCategory = "inti" | "pjok" | "kesenian" | "agama_sd" | "khas_mi";
+
 export type SubjectName =
+  // Mapel Inti (SD & MI)
   | "Matematika"
   | "Bahasa Indonesia"
   | "IPAS"
   | "Pendidikan Pancasila"
-  | "Bahasa Inggris";
+  | "Bahasa Inggris"
+  // PJOK (SD & MI)
+  | "PJOK"
+  // Kesenian - 4 cabang terpisah (SD & MI)
+  | "Seni Rupa"
+  | "Seni Musik"
+  | "Seni Tari"
+  | "Seni Teater"
+  // Pendidikan Agama SD Negeri - 6 agama resmi (Eksklusif SD)
+  | "Pendidikan Agama Islam"
+  | "Pendidikan Agama Kristen"
+  | "Pendidikan Agama Katolik"
+  | "Pendidikan Agama Hindu"
+  | "Pendidikan Agama Buddha"
+  | "Pendidikan Agama Khonghucu"
+  // Mapel Khas Madrasah Ibtidaiyah (Eksklusif MI)
+  | "Al-Qur'an Hadis"
+  | "Akidah Akhlak"
+  | "Fikih"
+  | "SKI"
+  | "Bahasa Arab";
 
 export type CurriculumPhase = "Fase A (Kelas 1-2)" | "Fase B (Kelas 3-4)" | "Fase C (Kelas 5-6)";
 
@@ -33,6 +58,7 @@ export interface LearningObjective {
 }
 
 export interface SyllabusOutput {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   phase: CurriculumPhase;
   subject: SubjectName;
@@ -201,8 +227,10 @@ export interface QuizQuestionWithVisual extends GeneratedQuestion {
 export interface QuizSessionPayload {
   sessionId: string;
   sessionNumber: number;
+  schoolTrack: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
+  scopeKey: string;
   isDemoMode: boolean;
   syllabus: SyllabusOutput;
   material: MaterialOutput;
@@ -265,6 +293,7 @@ export interface FeedbackForAgent3 {
 }
 
 export interface AdaptiveFeedbackBundle {
+  scopeKey: string;
   fromSessionNumber: number;
   previousScore: number;
   feedbackForAgent2: FeedbackForAgent2;
@@ -314,6 +343,7 @@ export interface EvaluationReportOutput {
 // API REQUEST TYPES
 // ============================================================================
 export interface GenerateQuizRequest {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
@@ -325,6 +355,7 @@ export interface GenerateQuizRequest {
 }
 
 export interface EvaluateQuizRequest {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   sessionNumber: number;

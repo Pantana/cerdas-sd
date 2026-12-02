@@ -9,6 +9,7 @@ import {
   RotateCcw,
   XCircle,
 } from "lucide-react";
+import BidiText from "@/components/BidiText";
 import SafeSvgIllustration from "@/components/SafeSvgIllustration";
 import type {
   QuestionFormat,
@@ -275,7 +276,7 @@ export default function QuestionRenderer({
       {showHint && (
         <div className="p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm font-semibold">
           <span className="font-extrabold text-amber-900">Petunjuk: </span>
-          {question.hint}
+          <BidiText text={question.hint} />
         </div>
       )}
 
@@ -296,14 +297,14 @@ export default function QuestionRenderer({
             Cerita Singkat
           </div>
           <p className="text-sm sm:text-base leading-relaxed font-semibold">
-            {question.storyContext}
+            <BidiText text={question.storyContext} />
           </p>
         </div>
       )}
 
       {/* Teks Pertanyaan Utama */}
       <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-        {question.prompt}
+        <BidiText text={question.prompt} />
       </h1>
 
       {/* FORMAT 1 & 5: MULTIPLE CHOICE & STORY PROBLEM */}
@@ -334,7 +335,9 @@ export default function QuestionRenderer({
                   >
                     {OPTION_LETTERS[idx] ?? idx + 1}
                   </span>
-                  <span className="font-bold text-sm sm:text-base leading-snug">{opt}</span>
+                  <span className="font-bold text-sm sm:text-base leading-snug">
+                    <BidiText text={opt} />
+                  </span>
                 </button>
               );
             })}
@@ -511,7 +514,7 @@ export default function QuestionRenderer({
                       {idx + 1}
                     </span>
                     <span className="font-bold text-xs sm:text-sm leading-snug break-words min-w-0">
-                      {pair.left}
+                      <BidiText text={pair.left} />
                     </span>
                     {/* Titik soket sambungan kanan */}
                     <span
@@ -579,7 +582,9 @@ export default function QuestionRenderer({
                             : "bg-white border-slate-400"
                       }`}
                     />
-                    <span className="break-words min-w-0">{rightText}</span>
+                    <span className="break-words min-w-0">
+                      <BidiText text={rightText} />
+                    </span>
                     {isPaired && palette && (
                       <span
                         className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-extrabold text-white shrink-0 ${palette.badgeBg}`}

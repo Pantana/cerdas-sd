@@ -1,5 +1,11 @@
 import { runStructuredAgent } from "@/lib/gemini";
 import {
+  buildScopeKey,
+  getRegulationLabel,
+  getSubjectMeta,
+  getTrackDisplayLabel,
+} from "@/lib/curriculum-catalog";
+import {
   getAvailableObjectives,
   getCachedSyllabus,
   matchObjectivesByTopicHint,
@@ -12,6 +18,7 @@ import {
   AGENT_3_QUESTION_PROMPT,
   buildAgent4EvaluatorPrompt,
   buildAgent6AuditorPrompt,
+  getDomainIsolationGuidance,
   getGradeCognitiveProfile,
 } from "@/lib/agents/prompts";
 import {
@@ -33,15 +40,31 @@ import type {
   QuestionBankOutput,
   QuizQuestionWithVisual,
   QuizSessionPayload,
+  SchoolTrack,
   SubjectName,
   SyllabusOutput,
   VisualIllustration,
 } from "@/types/agents";
 
+function resolveScopedFeedback(
+  previousFeedback: AdaptiveFeedbackBundle | undefined,
+  schoolTrack: SchoolTrack,
+  grade: GradeLevel,
+  subject: SubjectName
+): AdaptiveFeedbackBundle | undefined {
+  if (!previousFeedback) return undefined;
+  const activeScopeKey = buildScopeKey(schoolTrack, grade, subject);
+  if (previousFeedback.scopeKey && previousFeedback.scopeKey !== activeScopeKey) {
+    return undefined;
+  }
+  return previousFeedback;
+}
+
 // ============================================================================
 // AGENT 1: SYLLABUS COLLECTOR
 // ============================================================================
 export async function runAgent1Syllabus(params: {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
@@ -49,19 +72,33 @@ export async function runAgent1Syllabus(params: {
   sessionNumber: number;
   previousFeedback?: AdaptiveFeedbackBundle;
 }): Promise<SyllabusOutput> {
-  const { grade, subject, topicHint, selectedTpCodes, sessionNumber, previousFeedback } = params;
+  const { grade, subject, topicHint, selectedTpCodes, sessionNumber } = params;
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? "SD";
+  const previousFeedback = resolveScopedFeedback(
+    params.previousFeedback,
+    schoolTrack,
+    grade,
+    subject
+  );
   const cleanTpCodes = Array.isArray(selectedTpCodes)
     ? selectedTpCodes.map((c) => c.trim()).filter(Boolean)
     : [];
 
-  // Gunakan peta Kurikulum Merdeka lokal (0ms) untuk sesi standar atau TP spesifik terpilih tanpa topik bebas.
+  // Gunakan peta Kurikulum Merdeka SD/MI lokal (0ms) untuk sesi standar atau TP spesifik terpilih tanpa topik bebas.
   if (!topicHint?.trim() && !previousFeedback) {
-    return getCachedSyllabus(grade, subject, cleanTpCodes);
+    return getCachedSyllabus(grade, subject, cleanTpCodes, schoolTrack);
   }
 
-  const cognitiveProfile = getGradeCognitiveProfile(grade);
+  const cognitiveProfile = getGradeCognitiveProfile(grade, schoolTrack);
+  const domainIsolationGuidance = getDomainIsolationGuidance({
+    schoolTrack,
+    grade,
+    subject,
+  });
   const selectedPreset =
-    cleanTpCodes.length > 0 ? getCachedSyllabus(grade, subject, cleanTpCodes) : null;
+    cleanTpCodes.length > 0
+      ? getCachedSyllabus(grade, subject, cleanTpCodes, schoolTrack)
+      : null;
   const matchedByHint =
     cleanTpCodes.length === 0 && topicHint?.trim()
       ? matchObjectivesByTopicHint(grade, subject, topicHint)
@@ -71,6 +108,9 @@ export async function runAgent1Syllabus(params: {
     (matchedByHint.length > 0 ? matchedByHint : getAvailableObjectives(grade, subject));
 
   const agent1Prompt = JSON.stringify({
+    schoolTrack,
+    trackLabel: getTrackDisplayLabel(schoolTrack),
+    regulation: getRegulationLabel(schoolTrack, subject),
     grade,
     subject,
     topicHint:
@@ -82,6 +122,7 @@ export async function runAgent1Syllabus(params: {
     phaseReferenceObjectives: referenceObjectives,
     sessionNumber,
     cognitiveProfile,
+    domainIsolationGuidance,
     adaptiveContextFromAgent4: previousFeedback
       ? {
           mode: previousFeedback.feedbackForAgent2.mode,
@@ -91,31 +132,54 @@ export async function runAgent1Syllabus(params: {
       : null,
   });
 
-  return runStructuredAgent<SyllabusOutput>({
+  const result = await runStructuredAgent<SyllabusOutput>({
     systemInstruction: AGENT_1_SYLLABUS_PROMPT,
-    userPrompt: `Petakan silabus Kurikulum Merdeka SD:\n${agent1Prompt}`,
+    userPrompt: `Petakan silabus ${getRegulationLabel(schoolTrack, subject)}:\n${agent1Prompt}`,
     responseSchema: syllabusAgentSchema,
     temperature: 0.3,
     timeoutMs: 22_000,
   });
+
+  return {
+    ...result,
+    schoolTrack,
+    grade,
+    subject,
+  };
 }
 
 // ============================================================================
 // AGENT 2: MATERIAL RESEARCHER (MENERIMA FEEDBACK AGENT 4)
 // ============================================================================
 export async function runAgent2Material(params: {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   syllabus: SyllabusOutput;
   previousFeedback?: AdaptiveFeedbackBundle;
 }): Promise<MaterialOutput> {
-  const { grade, subject, syllabus, previousFeedback } = params;
-  const cognitiveProfile = getGradeCognitiveProfile(grade);
+  const { grade, subject, syllabus } = params;
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? syllabus.schoolTrack ?? "SD";
+  const previousFeedback = resolveScopedFeedback(
+    params.previousFeedback,
+    schoolTrack,
+    grade,
+    subject
+  );
+  const cognitiveProfile = getGradeCognitiveProfile(grade, schoolTrack);
+  const domainIsolationGuidance = getDomainIsolationGuidance({
+    schoolTrack,
+    grade,
+    subject,
+  });
 
   const agent2Prompt = JSON.stringify({
+    schoolTrack,
+    trackLabel: getTrackDisplayLabel(schoolTrack),
     grade,
     subject,
     cognitiveProfile,
+    domainIsolationGuidance,
     syllabusFromAgent1: syllabus,
     feedbackFromAgent4: previousFeedback?.feedbackForAgent2 ?? null,
   });
@@ -213,6 +277,7 @@ function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): Gener
 // AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4)
 // ============================================================================
 export async function runAgent3Questions(params: {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   questionCount: number;
@@ -228,26 +293,45 @@ export async function runAgent3Questions(params: {
     sessionNumber,
     syllabus,
     material,
-    previousFeedback,
   } = params;
-  const cognitiveProfile = getGradeCognitiveProfile(grade);
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? syllabus.schoolTrack ?? "SD";
+  const previousFeedback = resolveScopedFeedback(
+    params.previousFeedback,
+    schoolTrack,
+    grade,
+    subject
+  );
+  const cognitiveProfile = getGradeCognitiveProfile(grade, schoolTrack);
+  const domainIsolationGuidance = getDomainIsolationGuidance({
+    schoolTrack,
+    grade,
+    subject,
+  });
+  const subjectMeta = getSubjectMeta(subject);
   const clampedCount = Math.min(Math.max(questionCount, 4), 10);
 
   const agent3Prompt = JSON.stringify({
+    schoolTrack,
+    trackLabel: getTrackDisplayLabel(schoolTrack),
     grade,
     subject,
     requestedQuestionCount: clampedCount,
     sessionNumber,
     cognitiveProfile,
+    domainIsolationGuidance,
     syllabusFromAgent1: syllabus,
     materialFromAgent2: material,
     feedbackFromAgent4: previousFeedback?.feedbackForAgent3 ?? null,
   });
 
+  const arabicRuleNote = subjectMeta?.forbidArabicShortAnswer
+    ? " WAJIB: untuk soal berbahasa Arab/Al-Qur'an, JANGAN meminta siswa mengetik huruf Arab pada short_answer (pakai multiple_choice/matching untuk teks Arab, atau short_answer khusus arti Indonesia/transliterasi Latin)."
+    : "";
+
   const formatInstruction =
     grade === 1
-      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 SD (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Untuk Matematika Kelas 1, gunakan soal bergambar konkret (visual_arithmetic, counting_grid, shape) agar anak mudah berhitung tanpa membaca panjang. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata).`
-      : `Buat tepat ${clampedCount} soal interaktif yang luwes dan alami sesuai kecocokan topik, profil kelas, dan feedback Agent 4 (3-4 format alami; JANGAN memaksakan story_problem pada topik visual/diagram seperti rangkaian listrik, bangun datar, sudut, atau pecahan, melainkan jadikan soal bergambar dengan visualSpec yang akurat). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.`;
+      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 ${schoolTrack} (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Untuk Matematika Kelas 1, gunakan soal bergambar konkret (visual_arithmetic, counting_grid, shape) agar anak mudah berhitung tanpa membaca panjang. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata sederhana).${arabicRuleNote}`
+      : `Buat tepat ${clampedCount} soal interaktif yang luwes dan alami sesuai kecocokan topik, profil ${schoolTrack} Kelas ${grade}, aturan isolasi domain, dan feedback Agent 4 (3-4 format alami; JANGAN memaksakan story_problem pada topik diagram/teknis). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.${arabicRuleNote}`;
 
   const rawBank = await runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,
@@ -273,8 +357,8 @@ export async function runAgent3Questions(params: {
 
 // ============================================================================
 // AGENT 6: QUESTION QUALITY, LOGIC & CURRICULUM AUDITOR
-// Memeriksa logika, fisika/matematika, kejelasan, dan relevansi draf soal
-// Agent 3 sebelum disajikan ke siswa dan sebelum Agent 5 merender gambar.
+// Memeriksa logika, isolasi jalur SD/MI, kejelasan, sensitivitas visual, dan
+// relevansi draf soal Agent 3 sebelum disajikan ke siswa dan sebelum Agent 5.
 // ============================================================================
 export function applyAgent6AuditRevisions(
   questions: GeneratedQuestion[],
@@ -335,6 +419,7 @@ export function applyAgent6AuditRevisions(
 }
 
 export async function runAgent6QualityAuditor(params: {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   syllabus: SyllabusOutput;
@@ -345,18 +430,21 @@ export async function runAgent6QualityAuditor(params: {
   revisedCount: number;
 }> {
   const { grade, subject, syllabus, questions } = params;
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? syllabus.schoolTrack ?? "SD";
   if (!Array.isArray(questions) || questions.length === 0) {
     return { questions: [], auditItems: [], revisedCount: 0 };
   }
 
   const activeFormats = Array.from(new Set(questions.map((q) => q.format)));
   const systemInstruction = buildAgent6AuditorPrompt({
+    schoolTrack,
     grade,
     subject,
     formats: activeFormats,
   });
 
   const auditPayload = JSON.stringify({
+    schoolTrack,
     grade,
     subject,
     mainTopic: syllabus.mainTopic,
@@ -366,7 +454,7 @@ export async function runAgent6QualityAuditor(params: {
 
   const rawAudit = await runStructuredAgent<QuestionAuditOutput>({
     systemInstruction,
-    userPrompt: `Audit seluruh draf soal berikut secara tegas, akurat, dan ringkas. Beri status LOLOS atau REVISI per id_soal, dan isi perbaikan_soal secara lengkap untuk setiap soal yang REVISI:\n${auditPayload}`,
+    userPrompt: `Audit seluruh draf soal berikut secara tegas, akurat, dan ringkas (cek juga isolasi jalur ${schoolTrack}, sub-mapel ${subject}, sensitivitas visual, dan ramah keyboard HP Android). Beri status LOLOS atau REVISI per id_soal, dan isi perbaikan_soal secara lengkap untuk setiap soal yang REVISI:\n${auditPayload}`,
     responseSchema: auditorAgentSchema,
     temperature: 0.2,
     timeoutMs: 28_000,
@@ -388,11 +476,6 @@ export async function runAgent6QualityAuditor(params: {
 
 // ============================================================================
 // AGENT 5: HYBRID VISUAL ILLUSTRATOR
-// Track 1: Diagram & ikon inline SVG 0ms (listrik seri/paralel, pecahan, jam,
-//          bangun, operasi bergambar, hitung benda, diagram batang)
-// Track 2: Wikimedia Commons dengan filter relevansi ketat
-// Track 3: Agent 5 Custom SVG Illustrator (Gemini) jika foto tidak sesuai atau
-//          topik butuh diagram khusus yang mudah dikenali anak SD
 // ============================================================================
 const DETERMINISTIC_VISUAL_KINDS = new Set([
   "electric_circuit",
@@ -408,11 +491,13 @@ const DETERMINISTIC_VISUAL_KINDS = new Set([
 ]);
 
 export async function runAgent5Visuals(params: {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   questions: GeneratedQuestion[];
 }): Promise<VisualIllustration[]> {
   const { grade, subject, questions } = params;
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? "SD";
 
   const reconciled = questions.map((q) => verifyAndReconcileVisualQuestion(q, grade));
   const targets = reconciled.filter(
@@ -433,6 +518,7 @@ export async function runAgent5Visuals(params: {
         customSvgBudget -= 1;
       }
       return resolveHybridVisual(q, {
+        schoolTrack,
         grade,
         subject,
         allowCustomSvgFallback,
@@ -453,6 +539,7 @@ export async function runAgent5Visuals(params: {
 // FULL PIPELINE HELPER (UNTUK ENDPOINT TUNGGAL /api/quiz/generate)
 // ============================================================================
 interface OrchestrateQuizParams {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
@@ -473,10 +560,18 @@ export async function orchestrateQuizGeneration(
     selectedTpCodes,
     questionCount,
     sessionNumber,
-    previousFeedback,
   } = params;
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? "SD";
+  const scopeKey = buildScopeKey(schoolTrack, grade, subject);
+  const previousFeedback = resolveScopedFeedback(
+    params.previousFeedback,
+    schoolTrack,
+    grade,
+    subject
+  );
 
   const syllabus = await runAgent1Syllabus({
+    schoolTrack,
     grade,
     subject,
     topicHint,
@@ -486,6 +581,7 @@ export async function orchestrateQuizGeneration(
   });
 
   const material = await runAgent2Material({
+    schoolTrack,
     grade,
     subject,
     syllabus,
@@ -493,6 +589,7 @@ export async function orchestrateQuizGeneration(
   });
 
   const questionBank = await runAgent3Questions({
+    schoolTrack,
     grade,
     subject,
     questionCount,
@@ -507,6 +604,7 @@ export async function orchestrateQuizGeneration(
   let revisedCount = 0;
   try {
     const auditResult = await runAgent6QualityAuditor({
+      schoolTrack,
       grade,
       subject,
       syllabus,
@@ -526,6 +624,7 @@ export async function orchestrateQuizGeneration(
   );
 
   const visuals = await runAgent5Visuals({
+    schoolTrack,
     grade,
     subject,
     questions: auditedQuestions,
@@ -542,8 +641,10 @@ export async function orchestrateQuizGeneration(
   return {
     sessionId: `sesi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     sessionNumber,
+    schoolTrack,
     grade,
     subject,
+    scopeKey,
     isDemoMode: false,
     syllabus,
     material,
@@ -563,6 +664,7 @@ export async function orchestrateQuizGeneration(
 // AGENT 4: EVALUATOR & LEARNING ANALYST (MENGHASILKAN FEEDBACK LOOP)
 // ============================================================================
 interface OrchestrateEvaluationParams {
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   sessionNumber: number;
@@ -585,8 +687,9 @@ export async function orchestrateEvaluation(
     score,
     correctCount,
   } = params;
+  const schoolTrack: SchoolTrack = params.schoolTrack ?? syllabus.schoolTrack ?? "SD";
 
-  const cognitiveProfile = getGradeCognitiveProfile(grade);
+  const cognitiveProfile = getGradeCognitiveProfile(grade, schoolTrack);
 
   // Jangan kirim angka heuristik kasar (misal 65%) ke Agent 4 untuk soal terbuka agar tidak membiasakan skor
   const gradedAnswersForAgent4 = deterministicGrades.map((item) =>
@@ -600,6 +703,8 @@ export async function orchestrateEvaluation(
   );
 
   const agent4Prompt = JSON.stringify({
+    schoolTrack,
+    trackLabel: getTrackDisplayLabel(schoolTrack),
     grade,
     subject,
     sessionNumber,
@@ -617,8 +722,8 @@ export async function orchestrateEvaluation(
   });
 
   const rawReport = await runStructuredAgent<EvaluationReportOutput>({
-    systemInstruction: buildAgent4EvaluatorPrompt({ grade, subject }),
-    userPrompt: `Baca setiap jawaban siswa secara utuh terlebih dahulu, nilai berbasis pemahaman konsep (beri 100 penuh jika inti konsep benar seperti "seri" untuk "Rangkaian Seri", jangan memotong nilai karena penulisan singkat/non-resmi), susun analisis kemampuan per topik, serta rumuskan umpan balik untuk Agen 2 dan Agen 3:\n${agent4Prompt}`,
+    systemInstruction: buildAgent4EvaluatorPrompt({ schoolTrack, grade, subject }),
+    userPrompt: `Baca setiap jawaban siswa secara utuh terlebih dahulu, nilai berbasis pemahaman konsep (beri 100 penuh jika inti konsep benar atau hanya berbeda ejaan transliterasi/penulisan singkat), susun analisis kemampuan per topik sesuai jalur ${schoolTrack} mapel ${subject}, serta rumuskan umpan balik untuk Agen 2 dan Agen 3:\n${agent4Prompt}`,
     responseSchema: evaluatorAgentSchema,
     temperature: 0.25,
     timeoutMs: 36_000,
@@ -636,7 +741,7 @@ export async function orchestrateEvaluation(
     const status: "correct" | "partial" | "incorrect" =
       rawCredit >= 90 ? "correct" : rawCredit > 0 ? "partial" : "incorrect";
     const isCorrect = status === "correct";
-    // Konsep yang dinilai benar (>= 90%) selalu dibulatkan penuh menjadi 100% agar adil bagi anak SD
+    // Konsep yang dinilai benar (>= 90%) selalu dibulatkan penuh menjadi 100% agar adil bagi anak SD/MI
     const creditPercent = isCorrect ? 100 : rawCredit;
 
     const fallbackFeedback =

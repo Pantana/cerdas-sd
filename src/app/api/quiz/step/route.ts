@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { hasGeminiApiKey } from "@/lib/gemini";
 import {
+  normalizeSchoolTrack,
+  validateTrackGradeSubject,
+} from "@/lib/curriculum-catalog";
+import {
   runAgent1Syllabus,
   runAgent2Material,
   runAgent3Questions,
@@ -12,6 +16,7 @@ import type {
   GeneratedQuestion,
   GradeLevel,
   MaterialOutput,
+  SchoolTrack,
   SubjectName,
   SyllabusOutput,
 } from "@/types/agents";
@@ -21,6 +26,7 @@ export const maxDuration = 60;
 
 interface StepRequestBody {
   step: "prepare" | "syllabus" | "material" | "questions" | "audit" | "visuals";
+  schoolTrack?: SchoolTrack;
   grade: GradeLevel;
   subject: SubjectName;
   topicHint?: string;
@@ -33,32 +39,22 @@ interface StepRequestBody {
   questions?: GeneratedQuestion[];
 }
 
-const VALID_GRADES = new Set<number>([1, 2, 3, 4, 5, 6]);
-const VALID_SUBJECTS = new Set<string>([
-  "Matematika",
-  "Bahasa Indonesia",
-  "IPAS",
-  "Pendidikan Pancasila",
-  "Bahasa Inggris",
-]);
-
 /**
  * Endpoint Orkestrasi Per-Tahap (1 Agent = 1 Serverless Request):
- * Mencegah Vercel Function Timeout (504) dengan memecah pipeline Agent 1 -> 2 -> 3 -> 5
+ * Mencegah Vercel Function Timeout (504) dengan memecah pipeline Agent 1 -> 2 -> 3 -> 6 -> 5
  * menjadi panggilan cepat terpisah serta memberikan progres real-time ke antarmuka anak.
  */
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Partial<StepRequestBody>;
+    const schoolTrack = normalizeSchoolTrack(body.schoolTrack);
     const grade = Number(body.grade) as GradeLevel;
-    const subject = body.subject as SubjectName;
+    const subject = String(body.subject ?? "") as SubjectName;
     const sessionNumber = Number(body.sessionNumber ?? 1);
 
-    if (!VALID_GRADES.has(grade) || !VALID_SUBJECTS.has(subject)) {
-      return NextResponse.json(
-        { error: "Data kelas atau mata pelajaran tidak valid." },
-        { status: 400 }
-      );
+    const validation = validateTrackGradeSubject(schoolTrack, grade, subject);
+    if (!validation.valid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
     if (!hasGeminiApiKey()) {
@@ -70,8 +66,8 @@ export async function POST(request: Request) {
 
     switch (body.step) {
       case "prepare": {
-        // Gabungkan Agent 1 (instan lokal untuk sesi standar/TP terpilih) + Agent 2 dalam 1 panggilan cepat
         const syllabus = await runAgent1Syllabus({
+          schoolTrack,
           grade,
           subject,
           topicHint: body.topicHint,
@@ -80,16 +76,21 @@ export async function POST(request: Request) {
           previousFeedback: body.previousFeedback,
         });
         const material = await runAgent2Material({
+          schoolTrack,
           grade,
           subject,
           syllabus,
           previousFeedback: body.previousFeedback,
         });
-        return NextResponse.json({ syllabus, material }, { status: 200 });
+        return NextResponse.json(
+          { syllabus, material, scopeKey: validation.scopeKey },
+          { status: 200 }
+        );
       }
 
       case "syllabus": {
         const syllabus = await runAgent1Syllabus({
+          schoolTrack,
           grade,
           subject,
           topicHint: body.topicHint,
@@ -97,7 +98,10 @@ export async function POST(request: Request) {
           sessionNumber,
           previousFeedback: body.previousFeedback,
         });
-        return NextResponse.json({ syllabus }, { status: 200 });
+        return NextResponse.json(
+          { syllabus, scopeKey: validation.scopeKey },
+          { status: 200 }
+        );
       }
 
       case "material": {
@@ -108,6 +112,7 @@ export async function POST(request: Request) {
           );
         }
         const material = await runAgent2Material({
+          schoolTrack,
           grade,
           subject,
           syllabus: body.syllabus,
@@ -124,6 +129,7 @@ export async function POST(request: Request) {
           );
         }
         const questionBank = await runAgent3Questions({
+          schoolTrack,
           grade,
           subject,
           questionCount: Number(body.questionCount ?? 5),
@@ -144,6 +150,7 @@ export async function POST(request: Request) {
         }
         try {
           const auditResult = await runAgent6QualityAuditor({
+            schoolTrack,
             grade,
             subject,
             syllabus: body.syllabus,
@@ -160,12 +167,12 @@ export async function POST(request: Request) {
       }
 
       case "visuals": {
-        // Agent 5 bersifat opsional-kondisional: jika gagal/lambat, kuis tetap jalan mulus
         if (!body.questions || !Array.isArray(body.questions)) {
           return NextResponse.json({ visuals: [] }, { status: 200 });
         }
         try {
           const visuals = await runAgent5Visuals({
+            schoolTrack,
             grade,
             subject,
             questions: body.questions,

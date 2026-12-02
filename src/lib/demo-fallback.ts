@@ -1,4 +1,5 @@
 import { sanitizeInlineSvg } from "@/lib/svg-sanitizer";
+import { buildScopeKey, getSubjectMeta, getTrackDisplayLabel } from "@/lib/curriculum-catalog";
 import { getCachedSyllabus, matchObjectivesByTopicHint } from "@/lib/curriculum-cache";
 import {
   renderElectricCircuitSvg,
@@ -6,19 +7,16 @@ import {
 } from "@/lib/agents/visual-engine";
 import type {
   AdaptiveFeedbackBundle,
-  CurriculumPhase,
+  AdaptiveMode,
   DeterministicGradeItem,
   EvaluationReportOutput,
   GradeLevel,
+  QuizQuestionWithVisual,
   QuizSessionPayload,
+  SchoolTrack,
   SubjectName,
+  SyllabusOutput,
 } from "@/types/agents";
-
-function getPhase(grade: GradeLevel): CurriculumPhase {
-  if (grade <= 2) return "Fase A (Kelas 1-2)";
-  if (grade <= 4) return "Fase B (Kelas 3-4)";
-  return "Fase C (Kelas 5-6)";
-}
 
 const FRACTION_SVG = sanitizeInlineSvg(`
 <svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
@@ -67,9 +65,15 @@ export function buildDemoQuizSession(
   sessionNumber: number,
   previousFeedback?: AdaptiveFeedbackBundle,
   selectedTpCodes?: string[],
-  topicHint?: string
+  topicHint?: string,
+  schoolTrack: SchoolTrack = "SD"
 ): QuizSessionPayload {
-  const mode = previousFeedback?.feedbackForAgent2.mode ?? "normal";
+  const scopeKey = buildScopeKey(schoolTrack, grade, subject);
+  const scopedFeedback =
+    previousFeedback && (!previousFeedback.scopeKey || previousFeedback.scopeKey === scopeKey)
+      ? previousFeedback
+      : undefined;
+  const mode = scopedFeedback?.feedbackForAgent2.mode ?? "normal";
   const isLowerGrade = grade <= 2;
   const matchedHintCodes =
     (!selectedTpCodes || selectedTpCodes.length === 0) && topicHint?.trim()
@@ -77,56 +81,42 @@ export function buildDemoQuizSession(
       : [];
   const effectiveTpCodes =
     selectedTpCodes && selectedTpCodes.length > 0 ? selectedTpCodes : matchedHintCodes;
-  const cachedSyllabus =
-    effectiveTpCodes.length > 0
-      ? getCachedSyllabus(grade, subject, effectiveTpCodes)
-      : null;
+  const cachedSyllabus = getCachedSyllabus(grade, subject, effectiveTpCodes, schoolTrack);
 
   const adaptiveLabel =
     mode === "remedial"
       ? "Mode Remedial Adaptif: Materi diulang lebih sederhana dengan analogi konkret & petunjuk bertahap."
       : mode === "enrichment"
-        ? "Mode Pengayaan Adaptif: Tantangan soal cerita & penalaran dinaikkan sesuai capaian mahir!"
+        ? "Mode Pengayaan Adaptif: Tantangan soal & penalaran dinaikkan sesuai capaian mahir!"
         : mode === "reinforce"
           ? "Mode Penguatan Adaptif: Latihan terarah pada subtopik yang masih perlu diperkuat."
-          : "Sesi Awal: Pemetaan pemahaman dasar dengan 5 variasi format soal interaktif.";
+          : `Sesi Awal (${getTrackDisplayLabel(schoolTrack)}): Pemetaan pemahaman dasar dengan variasi format soal interaktif.`;
+
+  const subjectMeta = getSubjectMeta(subject);
+  if (subjectMeta && subjectMeta.category !== "inti") {
+    return buildCatalogSubjectDemoSession({
+      schoolTrack,
+      grade,
+      subject,
+      scopeKey,
+      sessionNumber,
+      mode,
+      adaptiveLabel,
+      syllabus: cachedSyllabus,
+      preferredApproach: scopedFeedback?.feedbackForAgent2.preferredApproach,
+    });
+  }
 
   if (isLowerGrade) {
     return {
       sessionId: `demo-${Date.now()}`,
       sessionNumber,
+      schoolTrack,
       grade,
       subject,
+      scopeKey,
       isDemoMode: true,
-      syllabus: cachedSyllabus ?? {
-        grade,
-        phase: getPhase(grade),
-        subject,
-        mainTopic: `${subject} Dasar Seru (Kelas ${grade})`,
-        capaianPembelajaran:
-          "Siswa mampu membilang, menjumlahkan benda konkret, serta mengenal bentuk di sekitar rumah.",
-        learningObjectives: [
-          {
-            code: `SD${grade}-01`,
-            description: "Menghitung jumlah benda konkret hingga 20 dengan tepat",
-            subtopic: "Membilang Benda",
-            cognitiveLevel: "C1 Mengingat",
-          },
-          {
-            code: `SD${grade}-02`,
-            description: "Menyelesaikan penjumlahan sederhana dari cerita sehari-hari",
-            subtopic: "Penjumlahan Dasar",
-            cognitiveLevel: "C2 Memahami",
-          },
-          {
-            code: `SD${grade}-03`,
-            description: "Mencocokkan bentuk dan bilangan dengan tepat",
-            subtopic: "Pengenalan Konsep",
-            cognitiveLevel: "C2 Memahami",
-          },
-        ],
-        ageLanguageGuidelines: "Kalimat pendek, ceria, konkret, dan ramah anak kelas 1-2.",
-      },
+      syllabus: cachedSyllabus,
       material: {
         title:
           mode === "remedial"
@@ -281,27 +271,12 @@ export function buildDemoQuizSession(
     return {
       sessionId: `demo-${Date.now()}`,
       sessionNumber,
+      schoolTrack,
       grade,
       subject,
+      scopeKey,
       isDemoMode: true,
-      syllabus: cachedSyllabus ?? {
-        grade,
-        phase: getPhase(grade),
-        subject,
-        mainTopic: `Rangkaian Listrik Seri & Paralel (Kelas ${grade})`,
-        capaianPembelajaran:
-          "Peserta didik mampu membedakan rangkaian listrik seri dan paralel serta memprediksi nyala lampu berdasarkan posisi saklar.",
-        learningObjectives: [
-          {
-            code: "IPAS-C5",
-            description: "Menganalisis susunan rangkaian listrik seri dan paralel pada gambar",
-            subtopic: "Rangkaian Listrik Seri & Paralel",
-            cognitiveLevel: "C4 Menganalisis",
-          },
-        ],
-        ageLanguageGuidelines:
-          "Bahasa jelas dan ringkas dengan dukungan diagram rangkaian listrik agar mudah diamati.",
-      },
+      syllabus: cachedSyllabus,
       material: {
         title: `Mengenal Rangkaian Listrik Seri & Paralel (Kelas ${grade})`,
         pedagogicalMode: mode,
@@ -472,42 +447,12 @@ export function buildDemoQuizSession(
   return {
     sessionId: `demo-${Date.now()}`,
     sessionNumber,
+    schoolTrack,
     grade,
     subject,
+    scopeKey,
     isDemoMode: true,
-    syllabus: cachedSyllabus ?? {
-      grade,
-      phase: getPhase(grade),
-      subject,
-      mainTopic:
-        subject === "Matematika"
-          ? `Pecahan & Bangun Datar (Kelas ${grade})`
-          : `Pemahaman Konsep & Penalaran ${subject} (Kelas ${grade})`,
-      capaianPembelajaran:
-        "Peserta didik mampu memodelkan pecahan sederhana, menghitung keliling bangun datar, dan memecahkan masalah kontekstual.",
-      learningObjectives: [
-        {
-          code: `TP-${grade}.1`,
-          description: "Mengidentifikasi nilai pecahan dari representasi gambar bagian keseluruhan",
-          subtopic: "Konsep Pecahan",
-          cognitiveLevel: "C2 Memahami",
-        },
-        {
-          code: `TP-${grade}.2`,
-          description: "Menghitung keliling persegi panjang dari ukuran sisi yang diketahui",
-          subtopic: "Keliling Bangun Datar",
-          cognitiveLevel: "C3 Menerapkan",
-        },
-        {
-          code: `TP-${grade}.3`,
-          description: "Menyelesaikan soal cerita kontekstual dua langkah secara logis",
-          subtopic: "Pemecahan Masalah",
-          cognitiveLevel: "C4 Menganalisis",
-        },
-      ],
-      ageLanguageGuidelines:
-        "Bahasa komunikatif terstruktur dengan ilustrasi konkret dan contoh kehidupan sehari-hari.",
-    },
+    syllabus: cachedSyllabus,
     material: {
       title:
         mode === "remedial"
@@ -652,12 +597,395 @@ export function buildDemoQuizSession(
   };
 }
 
+function buildCatalogSubjectDemoSession(params: {
+  schoolTrack: SchoolTrack;
+  grade: GradeLevel;
+  subject: SubjectName;
+  scopeKey: string;
+  sessionNumber: number;
+  mode: AdaptiveMode;
+  adaptiveLabel: string;
+  syllabus: SyllabusOutput;
+  preferredApproach?: string;
+}): QuizSessionPayload {
+  const {
+    schoolTrack,
+    grade,
+    subject,
+    scopeKey,
+    sessionNumber,
+    mode,
+    adaptiveLabel,
+    syllabus,
+    preferredApproach,
+  } = params;
+  const trackLabel = getTrackDisplayLabel(schoolTrack);
+  const firstTp = syllabus.learningObjectives[0];
+  const secondTp = syllabus.learningObjectives[1] ?? firstTp;
+  const thirdTp = syllabus.learningObjectives[2] ?? firstTp;
+
+  const presets: Partial<
+    Record<
+      SubjectName,
+      {
+        funFact: string;
+        questions: QuizQuestionWithVisual[];
+      }
+    >
+  > = {
+    PJOK: {
+      funFact: "Pemanasan 5 menit sebelum olahraga membantu otot siap bergerak dan mencegah cedera!",
+      questions: [
+        {
+          id: "Q1",
+          format: "multiple_choice",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Manakah yang termasuk contoh gerak lokomotor (berpindah tempat)?",
+          options: grade <= 2 ? ["Berlari", "Membungkuk", "Memutar lengan"] : ["Berlari", "Membungkuk", "Memutar lengan", "Mengayun di tempat"],
+          correctAnswer: "Berlari",
+          hint: "Lokomotor berarti tubuh berpindah dari satu tempat ke tempat lain.",
+          explanation: "Berlari membuat tubuh berpindah posisi, sehingga termasuk gerak lokomotor.",
+          needsVisual: false,
+        },
+        {
+          id: "Q2",
+          format: "true_false",
+          competencyCode: secondTp.code,
+          competencyName: secondTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Sebelum berolahraga, kita sebaiknya melakukan pemanasan terlebih dahulu.",
+          options: ["Benar", "Salah"],
+          correctAnswer: "Benar",
+          hint: "Pemanasan membuat otot dan sendi lebih lentur.",
+          explanation: "Benar! Pemanasan melancarkan aliran darah dan membantu mencegah cedera otot.",
+          needsVisual: false,
+        },
+        {
+          id: "Q3",
+          format: "matching",
+          competencyCode: thirdTp.code,
+          competencyName: thirdTp.subtopic,
+          difficulty: "sedang",
+          prompt: "Jodohkan jenis gerak dasar dengan contohnya yang tepat!",
+          correctAnswer: "MATCHED",
+          matchingPairs: [
+            { id: "p1", left: "Lokomotor", right: "Berjalan dan melompat" },
+            { id: "p2", left: "Non-lokomotor", right: "Membungkuk di tempat" },
+            { id: "p3", left: "Manipulatif", right: "Melempar bola" },
+          ],
+          hint: "Manipulatif selalu memakai alat seperti bola.",
+          explanation: "Lokomotor berpindah tempat, non-lokomotor di tempat, dan manipulatif menggunakan benda.",
+          needsVisual: false,
+        },
+        {
+          id: "Q4",
+          format: "short_answer",
+          competencyCode: secondTp.code,
+          competencyName: secondTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Gerakan menendang dan menangkap bola termasuk gerak dasar ...",
+          correctAnswer: "Manipulatif",
+          acceptedAnswers: ["manipulatif", "gerak manipulatif"],
+          hint: "Gerak yang melibatkan penggunaan benda seperti bola.",
+          explanation: "Gerak menggunakan objek seperti bola disebut gerak manipulatif.",
+          needsVisual: false,
+        },
+      ],
+    },
+    "Bahasa Arab": {
+      funFact: "Dalam Bahasa Arab, teks dibaca dari kanan ke kiri, dan harakat membantu kita membaca bunyi hurufnya dengan tepat!",
+      questions: [
+        {
+          id: "Q1",
+          format: "multiple_choice",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Apa arti kata Bahasa Arab كِتَابٌ (kitābun) dalam Bahasa Indonesia?",
+          options: grade <= 2 ? ["Buku", "Pensil", "Kursi"] : ["Buku", "Pensil", "Kursi", "Papan tulis"],
+          correctAnswer: "Buku",
+          hint: "Benda ini sering kita baca setiap hari di madrasah.",
+          explanation: "كِتَابٌ (kitābun) artinya buku.",
+          needsVisual: false,
+        },
+        {
+          id: "Q2",
+          format: "matching",
+          competencyCode: secondTp.code,
+          competencyName: secondTp.subtopic,
+          difficulty: "sedang",
+          prompt: "Jodohkan mufrodat Bahasa Arab di kiri dengan arti Bahasa Indonesia di kanan!",
+          correctAnswer: "MATCHED",
+          matchingPairs: [
+            { id: "a1", left: "قَلَمٌ (qalamun)", right: "Pena / pulpen" },
+            { id: "a2", left: "بَيْتٌ (baitun)", right: "Rumah" },
+            { id: "a3", left: "مَدْرَسَةٌ (madrasatun)", right: "Sekolah / madrasah" },
+          ],
+          hint: "Kata madrasatun sangat mirip dengan istilah madrasah.",
+          explanation: "قَلَمٌ = pena, بَيْتٌ = rumah, dan مَدْرَسَةٌ = sekolah/madrasah.",
+          needsVisual: false,
+        },
+        {
+          id: "Q3",
+          format: "true_false",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Ungkapan صَبَاحُ الْخَيْرِ (ṣabāḥul khair) digunakan untuk menyapa 'Selamat pagi'.",
+          options: ["Benar", "Salah"],
+          correctAnswer: "Benar",
+          hint: "Jawabannya adalah صَبَاحُ النُّوْرِ (ṣabāḥun nūr).",
+          explanation: "Benar! صَبَاحُ الْخَيْرِ berarti selamat pagi.",
+          needsVisual: false,
+        },
+        {
+          id: "Q4",
+          format: "short_answer",
+          competencyCode: thirdTp.code,
+          competencyName: thirdTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Apa arti kata أُمٌّ (ummun) dalam Bahasa Indonesia?",
+          correctAnswer: "Ibu",
+          acceptedAnswers: ["ibu", "mama", "bunda"],
+          hint: "Anggota keluarga yang melahirkan dan merawat kita.",
+          explanation: "أُمٌّ (ummun) artinya ibu.",
+          needsVisual: false,
+        },
+      ],
+    },
+    "Al-Qur'an Hadis": {
+      funFact: "Membaca Al-Qur'an dengan tajwid yang tepat membuat bacaan terdengar indah dan maknanya terjaga.",
+      questions: [
+        {
+          id: "Q1",
+          format: "multiple_choice",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Surah pembuka dalam Al-Qur'an yang dibaca pada setiap rakaat salat adalah...",
+          options: grade <= 2 ? ["Al-Fatihah", "An-Nas", "Al-Ikhlas"] : ["Al-Fatihah", "An-Nas", "Al-Falaq", "Al-Kautsar"],
+          correctAnswer: "Al-Fatihah",
+          hint: "Namanya berarti 'Pembukaan'.",
+          explanation: "Surah Al-Fatihah adalah surah pertama (pembuka) dalam Al-Qur'an.",
+          needsVisual: false,
+        },
+        {
+          id: "Q2",
+          format: "true_false",
+          competencyCode: secondTp.code,
+          competencyName: secondTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Surah Al-Ikhlas mengajarkan tentang keesaan Allah SWT.",
+          options: ["Benar", "Salah"],
+          correctAnswer: "Benar",
+          hint: "Ingat ayat pertama: قُلْ هُوَ اللّٰهُ أَحَدٌ.",
+          explanation: "Benar! Surah Al-Ikhlas menegaskan bahwa Allah Maha Esa.",
+          needsVisual: false,
+        },
+        {
+          id: "Q3",
+          format: "matching",
+          competencyCode: thirdTp.code,
+          competencyName: thirdTp.subtopic,
+          difficulty: "sedang",
+          prompt: "Jodohkan istilah dasar Al-Qur'an Hadis dengan artinya yang tepat!",
+          correctAnswer: "MATCHED",
+          matchingPairs: [
+            { id: "q1", left: "Fathah (ـَ)", right: "Bunyi vokal 'a'" },
+            { id: "q2", left: "Kasrah (ـِ)", right: "Bunyi vokal 'i'" },
+            { id: "q3", left: "Dammah (ـُ)", right: "Bunyi vokal 'u'" },
+          ],
+          hint: "Fathah di atas, kasrah di bawah, dammah seperti huruf wawu kecil.",
+          explanation: "Fathah berbunyi a, kasrah berbunyi i, dan dammah berbunyi u.",
+          needsVisual: false,
+        },
+        {
+          id: "Q4",
+          format: "short_answer",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Berapa jumlah ayat dalam Surah Al-Fatihah?",
+          correctAnswer: "7",
+          acceptedAnswers: ["7", "tujuh", "7 ayat"],
+          hint: "Hitung mulai dari Bismillah sampai Walad-dallin.",
+          explanation: "Surah Al-Fatihah terdiri atas 7 ayat.",
+          needsVisual: false,
+        },
+      ],
+    },
+    SKI: {
+      funFact: "Nabi Muhammad SAW sejak muda mendapat gelar Al-Amin karena kejujuran dan sikap dapat dipercaya.",
+      questions: [
+        {
+          id: "Q1",
+          format: "multiple_choice",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Gelar yang diberikan masyarakat Makkah kepada Nabi Muhammad SAW karena sifat jujurnya adalah...",
+          options: ["Al-Amin", "Al-Faruq", "As-Siddiq", "Dzunnurain"],
+          correctAnswer: "Al-Amin",
+          hint: "Artinya 'orang yang dapat dipercaya'.",
+          explanation: "Al-Amin berarti orang yang sangat jujur dan dapat dipercaya.",
+          needsVisual: false,
+        },
+        {
+          id: "Q2",
+          format: "true_false",
+          competencyCode: secondTp.code,
+          competencyName: secondTp.subtopic,
+          difficulty: "mudah",
+          prompt: "Nabi Muhammad SAW menerima wahyu pertama di Gua Hira.",
+          options: ["Benar", "Salah"],
+          correctAnswer: "Benar",
+          hint: "Wahyu pertama adalah Surah Al-'Alaq ayat 1-5.",
+          explanation: "Benar! Malaikat Jibril menyampaikan wahyu pertama di Gua Hira.",
+          needsVisual: false,
+        },
+        {
+          id: "Q3",
+          format: "matching",
+          competencyCode: thirdTp.code,
+          competencyName: thirdTp.subtopic,
+          difficulty: "sedang",
+          prompt: "Jodohkan tokoh/peristiwa sejarah Islam dengan keterangan yang tepat!",
+          correctAnswer: "MATCHED",
+          matchingPairs: [
+            { id: "s1", left: "Kota Yatsrib", right: "Nama lama kota Madinah" },
+            { id: "s2", left: "Abu Bakar As-Siddiq", right: "Khalifah pertama Khulafaur Rasyidin" },
+            { id: "s3", left: "Wali Songo", right: "Para ulama penyebar Islam di Jawa" },
+            { id: "s4", left: "Piagam Madinah", right: "Perjanjian kerukunan penduduk Madinah" },
+          ],
+          hint: "Cocokkan tokoh dan tempat sesuai peran sejarahnya.",
+          explanation: "Yatsrib adalah Madinah, Abu Bakar khalifah pertama, Wali Songo di Jawa, dan Piagam Madinah mengatur kerukunan.",
+          needsVisual: false,
+        },
+        {
+          id: "Q4",
+          format: "short_answer",
+          competencyCode: firstTp.code,
+          competencyName: firstTp.subtopic,
+          difficulty: "sedang",
+          prompt: "Perpindahan Nabi Muhammad SAW dan kaum muslimin dari Makkah ke Madinah disebut peristiwa ...",
+          correctAnswer: "Hijrah",
+          acceptedAnswers: ["hijrah", "peristiwa hijrah"],
+          hint: "Peristiwa ini juga menjadi awal kalender Hijriah.",
+          explanation: "Perpindahan dari Makkah ke Madinah disebut Hijrah.",
+          needsVisual: false,
+        },
+      ],
+    },
+  };
+
+  const specific = presets[subject];
+  const fallbackQuestions: QuizQuestionWithVisual[] = specific?.questions ?? [
+    {
+      id: "Q1",
+      format: "multiple_choice",
+      competencyCode: firstTp.code,
+      competencyName: firstTp.subtopic,
+      difficulty: "mudah",
+      prompt: `Manakah topik utama yang sedang kita pelajari pada mapel ${subject} Kelas ${grade}?`,
+      options:
+        grade <= 2
+          ? [firstTp.subtopic, "Aljabar tingkat SMP", "Fisika nuklir"]
+          : [firstTp.subtopic, "Aljabar tingkat SMP", "Fisika nuklir", "Kimia organik"],
+      correctAnswer: firstTp.subtopic,
+      hint: `Lihat ringkasan materi ${subject} yang baru kamu baca.`,
+      explanation: `Pada sesi ${subject} (${trackLabel} Kelas ${grade}), kita mempelajari ${firstTp.subtopic}.`,
+      needsVisual: false,
+    },
+    {
+      id: "Q2",
+      format: "true_false",
+      competencyCode: secondTp.code,
+      competencyName: secondTp.subtopic,
+      difficulty: "mudah",
+      prompt: `Mempelajari ${secondTp.subtopic} membantu kita menerapkan nilai dan keterampilan ${subject} sehari-hari.`,
+      options: ["Benar", "Salah"],
+      correctAnswer: "Benar",
+      hint: "Setiap materi di sekolah bermanfaat untuk kehidupan nyata kita.",
+      explanation: `Benar! ${secondTp.description}.`,
+      needsVisual: false,
+    },
+    {
+      id: "Q3",
+      format: "matching",
+      competencyCode: thirdTp.code,
+      competencyName: thirdTp.subtopic,
+      difficulty: "sedang",
+      prompt: `Jodohkan kode kompetensi ${subject} dengan subtopiknya!`,
+      correctAnswer: "MATCHED",
+      matchingPairs: syllabus.learningObjectives.slice(0, grade <= 2 ? 3 : 4).map((tp, idx) => ({
+        id: `tp-${idx + 1}`,
+        left: tp.code,
+        right: tp.subtopic,
+      })),
+      hint: "Perhatikan urutan poin materi yang sudah kita pelajari.",
+      explanation: `Setiap tujuan pembelajaran ${subject} disusun berurutan sesuai ${syllabus.phase}.`,
+      needsVisual: false,
+    },
+    {
+      id: "Q4",
+      format: "short_answer",
+      competencyCode: firstTp.code,
+      competencyName: firstTp.subtopic,
+      difficulty: "mudah",
+      prompt: `Tuliskan nama mata pelajaran yang sedang kamu latih pada sesi ini!`,
+      correctAnswer: subject,
+      acceptedAnswers: [subject, subject.toLowerCase()],
+      hint: "Lihat judul materi di bagian atas halaman.",
+      explanation: `Sesi ini adalah latihan contoh untuk mata pelajaran ${subject} (${trackLabel} Kelas ${grade}).`,
+      needsVisual: false,
+    },
+  ];
+
+  return {
+    sessionId: `demo-${Date.now()}`,
+    sessionNumber,
+    schoolTrack,
+    grade,
+    subject,
+    scopeKey,
+    isDemoMode: true,
+    syllabus,
+    material: {
+      title: `Ringkasan ${subject} (${trackLabel} Kelas ${grade})`,
+      pedagogicalMode: mode,
+      introMessage: `Halo teman hebat! Yuk baca ringkasan singkat ${subject} (${syllabus.phase}) sebelum berlatih soal.`,
+      keyPoints: syllabus.learningObjectives.slice(0, 3).map((tp, idx) => ({
+        title: `${idx + 1}. ${tp.subtopic}`,
+        explanation: tp.description,
+        example: `Contoh penerapan ${tp.subtopic} dalam kegiatan sehari-hari siswa ${schoolTrack} Kelas ${grade}.`,
+      })),
+      funFact:
+        specific?.funFact ??
+        `Belajar ${subject} secara rutin 10 menit sehari membuat pemahamanmu makin kuat!`,
+      remedialSpotlight:
+        mode !== "normal"
+          ? `Penyesuaian sesi #${sessionNumber}: ${preferredApproach || "Kita ulangi konsep inti dengan langkah lebih mudah."}`
+          : undefined,
+    },
+    adaptiveStrategyUsed: adaptiveLabel,
+    questions: fallbackQuestions,
+    telemetry: {
+      visualsRequested: 0,
+      visualsGenerated: 0,
+      generationTimeMs: 90,
+    },
+  };
+}
+
 export function buildDemoEvaluationReport(
   grade: GradeLevel,
   subject: SubjectName,
   items: DeterministicGradeItem[],
   score: number,
-  correctCount: number
+  correctCount: number,
+  schoolTrack: SchoolTrack = "SD"
 ): EvaluationReportOutput {
   const starRating: 1 | 2 | 3 = score >= 85 ? 3 : score >= 60 ? 2 : 1;
   const mode = score < 60 ? "remedial" : score < 85 ? "reinforce" : "enrichment";
@@ -729,10 +1057,10 @@ export function buildDemoEvaluationReport(
         : starRating === 2
           ? `Usaha yang hebat! Kamu mendapat nilai ${score}${partialBonusPoints > 0 ? ` (termasuk +${partialBonusPoints} poin tambahan dari jawaban benar sebagian)` : ""}. Sedikit latihan lagi pasti makin mantap!`
           : `Terima kasih sudah berani mencoba! Belajar itu bertahap, yuk kita ulangi bagian yang masih sulit bersama-sama dengan cara yang lebih mudah.`,
-    parentTeacherNote: `Ananda kelas ${grade} menunjukkan capaian ${score}% pada sesi ${subject}. ${
+    parentTeacherNote: `Ananda ${getTrackDisplayLabel(schoolTrack)} kelas ${grade} menunjukkan capaian ${score}% pada sesi ${subject}. ${
       weakComps.length > 0
-        ? `Disarankan mendampingi latihan singkat 10 menit pada topik: ${weakComps.join(", ")} menggunakan benda konkret di rumah.`
-        : "Pemahaman konsep dasar sudah sangat baik; ananda siap diberikan latihan pengayaan berupa soal cerita dua langkah."
+        ? `Disarankan mendampingi latihan singkat 10 menit pada topik: ${weakComps.join(", ")} menggunakan contoh sehari-hari di rumah.`
+        : "Pemahaman konsep dasar sudah sangat baik; ananda siap diberikan latihan pengayaan pada sesi berikutnya."
     }`,
     strengths:
       strongComps.length > 0

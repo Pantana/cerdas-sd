@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { hasGeminiApiKey } from "@/lib/gemini";
+import {
+  normalizeSchoolTrack,
+  validateTrackGradeSubject,
+} from "@/lib/curriculum-catalog";
 import { gradeStudentSubmission } from "@/lib/grading";
 import { orchestrateEvaluation } from "@/lib/agents/orchestrator";
 import { buildDemoEvaluationReport } from "@/lib/demo-fallback";
-import type { EvaluateQuizRequest } from "@/types/agents";
+import type { EvaluateQuizRequest, GradeLevel, SubjectName } from "@/types/agents";
 
 // Naikkan batas eksekusi serverless (Vercel Hobby mendukung hingga 60 detik)
 export const maxDuration = 60;
@@ -26,9 +30,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const grade = body.grade ?? 4;
-    const subject = body.subject ?? "Matematika";
+    const schoolTrack = normalizeSchoolTrack(body.schoolTrack ?? body.syllabus?.schoolTrack);
+    const grade = (body.grade ?? 4) as GradeLevel;
+    const subject = (body.subject ?? "Matematika") as SubjectName;
     const sessionNumber = body.sessionNumber ?? 1;
+
+    const validation = validateTrackGradeSubject(schoolTrack, grade, subject);
+    if (!validation.valid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
 
     // 1. Koreksi deterministik terlebih dahulu agar akurasi nilai 100% terjamin
     const { items, correctCount, score } = gradeStudentSubmission(
@@ -43,13 +53,15 @@ export async function POST(request: Request) {
         subject,
         items,
         score,
-        correctCount
+        correctCount,
+        schoolTrack
       );
       return NextResponse.json(demoReport, { status: 200 });
     }
 
     // 3. Jalankan Agent 4 (Evaluator & Learning Analyst) -> menghasilkan Rapor + Feedback Loop untuk Agent 2 & 3
     const report = await orchestrateEvaluation({
+      schoolTrack,
       grade,
       subject,
       sessionNumber,
