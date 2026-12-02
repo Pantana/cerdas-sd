@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowLeft, BookOpen, CheckCheck, Printer, RotateCcw } from "lucide-react";
 import QuestionRenderer from "@/components/QuestionRenderer";
 import PrintableWorksheet from "@/components/PrintableWorksheet";
+import { ExamSideDecorations } from "@/components/SubjectVisualAssets";
 import type {
   QuizQuestionWithVisual,
   QuizSessionPayload,
@@ -61,7 +62,11 @@ export default function QuizWorkspace({
   const answeredCount = questions.filter((q) =>
     isQuestionAnswered(q, answersMap[q.id])
   ).length;
-  const progressPercent = Math.round((answeredCount / questions.length) * 100);
+  const progressPercent = Math.round(((currentIndex + 1) / questions.length) * 100);
+  const markerPercent =
+    questions.length <= 1
+      ? 100
+      : Math.round((currentIndex / (questions.length - 1)) * 100);
   const isLast = currentIndex === questions.length - 1;
 
   const handleAnswerChange = (val: StudentAnswerValue) => {
@@ -81,11 +86,13 @@ export default function QuizWorkspace({
 
   return (
     <>
-      <div className="no-print space-y-5 pb-24 sm:pb-6">
-        {/* Progress Bar Atas */}
-        <div className="card-soft p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5">
+      <ExamSideDecorations subject={session.subject} />
+
+      <div className="no-print relative z-10 space-y-5 pb-24 sm:pb-6">
+        {/* Progress Bar Bergerak & Kontrol Atas (Tenang, Fokus, Tanpa Maskot & Tanpa Bunyi) */}
+        <div className="card-soft p-4 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onBackToMaterial}
@@ -122,28 +129,83 @@ export default function QuizWorkspace({
                   Salah Kelas?
                 </button>
               )}
-              <span className="text-xs sm:text-sm font-extrabold text-slate-900">
-                Terjawab {answeredCount} / {questions.length} Soal
-              </span>
             </div>
 
-            <div className="flex-1 sm:max-w-xs flex items-center gap-2.5">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white">
+                Soal {currentIndex + 1} / {questions.length}
+              </span>
+              <span className="text-emerald-900">
+                ({answeredCount} terjawab)
+              </span>
+            </div>
+          </div>
+
+          {/* Progress Bar Bergerak menuju Garis Finis / Piala */}
+          <div className="pt-1 flex items-center gap-3">
+            <div className="relative flex-1 pt-2 pb-1">
               <div
                 role="progressbar"
                 aria-valuenow={progressPercent}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label="Progres pengerjaan soal"
-                className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden"
+                aria-label={`Progres soal: Soal ${currentIndex + 1} dari ${questions.length}`}
+                className="h-3.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300"
               >
                 <div
-                  className="h-full bg-emerald-700 rounded-full transition-all duration-200"
+                  className="h-full bg-emerald-700 rounded-full transition-all duration-300 ease-out"
                   style={{ width: `${Math.max(progressPercent, 8)}%` }}
                 />
               </div>
-              <span className="text-xs font-extrabold text-emerald-900 w-9 text-right">
-                {progressPercent}%
-              </span>
+              {/* Ikon Roket Mini Bergerak Mulus */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 -translate-x-1/2 transition-all duration-300 ease-out pointer-events-none"
+                style={{ left: `clamp(14px, ${markerPercent}%, calc(100% - 14px))` }}
+              >
+                <svg viewBox="0 0 28 28" className="w-7 h-7 drop-shadow-sm">
+                  <circle cx="14" cy="14" r="12" fill="#0369A1" stroke="#FFFFFF" strokeWidth="2" />
+                  <path
+                    d="M19.5 14L10.5 9.5L12.5 14L10.5 18.5L19.5 14Z"
+                    fill="#FDE047"
+                    stroke="#FFFFFF"
+                    strokeWidth="1"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+            </div>
+
+            {/* Ikon Piala / Garis Finis */}
+            <div
+              aria-hidden="true"
+              title="Garis Finis"
+              className={`w-9 h-9 rounded-xl border-2 flex items-center justify-center shrink-0 transition-colors ${
+                isLast
+                  ? "bg-amber-300 border-amber-600"
+                  : "bg-sunny border-amber-400"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+                <path
+                  d="M7 4H17V10C17 12.8 14.8 15 12 15C9.2 15 7 12.8 7 10V4Z"
+                  fill="#F59E0B"
+                  stroke="#78350F"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d="M7 6H4V8C4 9.7 5.3 11 7 11M17 6H20V8C20 9.7 18.7 11 17 11"
+                  stroke="#78350F"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M12 15V19M8.5 19H15.5"
+                  stroke="#78350F"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
             </div>
           </div>
 

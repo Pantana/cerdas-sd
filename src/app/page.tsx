@@ -7,7 +7,9 @@ import {
   GraduationCap,
   RotateCcw,
   Shield,
-  UserRoundCheck,
+  ShoppingBag,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import SetupScreen from "@/components/SetupScreen";
 import AgentProgressLoader from "@/components/AgentProgressLoader";
@@ -16,6 +18,16 @@ import QuizWorkspace from "@/components/QuizWorkspace";
 import EvaluationReport from "@/components/EvaluationReport";
 import DigitalReportView from "@/components/DigitalReportView";
 import TeacherDashboard from "@/components/TeacherDashboard";
+import StarShopModal from "@/components/StarShopModal";
+import StudentAvatar from "@/components/StudentAvatar";
+import { readSoundMuted, saveSoundMuted } from "@/lib/celebration-audio";
+import {
+  DEFAULT_THEME_ID,
+  applyThemeToDocument,
+  getStarBalance,
+  isValidThemeId,
+  readStoredGlobalTheme,
+} from "@/lib/gamification-catalog";
 import {
   buildScopeKey,
   getFallbackValidSubject,
@@ -121,6 +133,8 @@ export default function HomePage() {
   const [newlyEarnedBadges, setNewlyEarnedBadges] = useState<StudentBadgeRecord[]>([]);
   const [digitalReport, setDigitalReport] = useState<DigitalReportSummary | null>(null);
   const [loadingDigitalReport, setLoadingDigitalReport] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const [showStarShop, setShowStarShop] = useState(false);
 
   const [schoolTrack, setSchoolTrack] = useState<SchoolTrack>("SD");
   const [grade, setGrade] = useState<GradeLevel>(4);
@@ -185,7 +199,16 @@ export default function HomePage() {
       setStudentProfile(localProfile);
       setBadgeCount(getLocalStudentBadges(saved.student_key).length);
       syncedProfileKeyRef.current = saved.student_key;
+      if (localProfile?.theme_id && isValidThemeId(localProfile.theme_id)) {
+        applyThemeToDocument(localProfile.theme_id);
+      } else {
+        applyThemeToDocument(readStoredGlobalTheme());
+      }
+    } else {
+      applyThemeToDocument(readStoredGlobalTheme());
     }
+
+    setSoundMuted(readSoundMuted());
 
     const nextTrack: SchoolTrack = urlTrack ?? saved?.school_track ?? "SD";
     const nextGrade: GradeLevel = urlGrade ?? saved?.grade ?? 4;
@@ -236,6 +259,40 @@ export default function HomePage() {
     };
   }, [studentName, isClassLocked, subject]);
 
+  // Terapkan tema aktif setiap kali profil siswa berubah
+  useEffect(() => {
+    if (studentProfile?.theme_id && isValidThemeId(studentProfile.theme_id)) {
+      applyThemeToDocument(studentProfile.theme_id);
+    }
+  }, [studentProfile?.theme_id]);
+
+  const handleToggleSoundMuted = () => {
+    setSoundMuted((prev) => {
+      const next = !prev;
+      saveSoundMuted(next);
+      return next;
+    });
+  };
+
+  const handleOpenStarShop = () => {
+    const cleanName = normalizeDisplayName(studentName);
+    if (cleanName.length < 2) {
+      setStudentNameError("Isi Nama Lengkap Siswa dulu untuk membuka Toko Bintang.");
+      setStage("setup");
+      const el = document.getElementById("student-full-name");
+      el?.focus();
+      return;
+    }
+    setShowStarShop(true);
+  };
+
+  const handleStarShopProfileUpdated = (updated: StudentProfile) => {
+    setStudentProfile(updated);
+    if (updated.theme_id && isValidThemeId(updated.theme_id)) {
+      applyThemeToDocument(updated.theme_id);
+    }
+  };
+
   // Tutup dialog konfirmasi pindah kelas saat menekan tombol Escape
   useEffect(() => {
     if (!pendingClassChange) return;
@@ -276,10 +333,12 @@ export default function HomePage() {
   const handleSwitchStudent = () => {
     runTokenRef.current += 1;
     clearActiveStudent();
+    applyThemeToDocument(DEFAULT_THEME_ID);
     syncedProfileKeyRef.current = null;
     setConfirmedOverrideScope(null);
     setClassSyncNotice(null);
     setPendingClassChange(null);
+    setShowStarShop(false);
     setStudentName("");
     setStudentNameError(null);
     setStudentProfile(null);
@@ -838,7 +897,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Navbar Solid (tersembunyi otomatis saat mode cetak) */}
-      <header className="no-print sticky top-0 z-30 bg-cream border-b-2 border-slate-200">
+      <header className="no-print sticky top-0 z-30 theme-header border-b-2">
         <div className="max-w-5xl mx-auto px-3 sm:px-4 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
@@ -859,16 +918,57 @@ export default function HomePage() {
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Tombol Mute / Unmute Suara Selebrasi Akhir (aman untuk ruang kelas) */}
+            <button
+              type="button"
+              aria-pressed={soundMuted}
+              onClick={handleToggleSoundMuted}
+              title={
+                soundMuted
+                  ? "Suara selebrasi akhir dimatikan. Ketuk untuk menyalakan."
+                  : "Suara selebrasi akhir aktif. Ketuk untuk membisukan."
+              }
+              aria-label={soundMuted ? "Nyalakan suara selebrasi akhir" : "Bisukan suara selebrasi akhir"}
+              className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold transition-colors ${
+                soundMuted
+                  ? "bg-slate-100 border-slate-400 text-slate-800 hover:bg-slate-200"
+                  : "bg-white border-sky-300 text-sky-950 hover:bg-skysoft"
+              }`}
+            >
+              {soundMuted ? (
+                <VolumeX className="w-4 h-4 text-slate-700 shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-sky-800 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden md:inline">{soundMuted ? "Bisu" : "Suara"}</span>
+            </button>
+
             {normalizeDisplayName(studentName).length >= 2 && stage !== "teacher" && (
               <button
                 type="button"
                 onClick={handleSwitchStudent}
                 title="Ganti nama siswa yang sedang aktif"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-sunny hover:bg-amber-200 border border-amber-500 text-xs font-extrabold text-slate-900"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-1 rounded-xl bg-sunny hover:bg-amber-200 border border-amber-500 text-xs font-extrabold text-slate-900"
               >
-                <UserRoundCheck className="w-3.5 h-3.5 text-amber-900 shrink-0" aria-hidden="true" />
-                <span className="max-w-[110px] truncate">{normalizeDisplayName(studentName)}</span>
-                <span className="text-[11px] underline text-amber-950">Ganti Siswa</span>
+                <StudentAvatar avatarId={studentProfile?.avatar_id} size="xs" />
+                <span className="max-w-[100px] truncate">{normalizeDisplayName(studentName)}</span>
+                <span className="text-[11px] underline text-amber-950">Ganti</span>
+              </button>
+            )}
+
+            {stage !== "teacher" && stage !== "quiz" && (
+              <button
+                type="button"
+                onClick={handleOpenStarShop}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 border border-amber-600 text-xs font-extrabold text-slate-950"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Toko Bintang</span>
+                {studentProfile && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/80 text-[11px] text-amber-950">
+                    {getStarBalance(studentProfile)}★
+                  </span>
+                )}
               </button>
             )}
 
@@ -876,7 +976,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => void handleOpenMyDigitalReport()}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-skysoft hover:bg-sky-200 border border-sky-300 text-xs font-extrabold text-sky-950"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-skysoft hover:bg-sky-200 border border-sky-300 text-xs font-extrabold text-sky-950"
               >
                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Rapor Saya</span>
@@ -890,7 +990,7 @@ export default function HomePage() {
                   setErrorMsg(null);
                   setStage("teacher");
                 }}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-extrabold text-white"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-extrabold text-white"
               >
                 <Shield className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                 <span>Mode Guru</span>
@@ -901,7 +1001,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleResetHome}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 text-xs font-extrabold text-slate-900 hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 text-xs font-extrabold text-slate-900 hover:bg-slate-100"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Beranda
@@ -940,6 +1040,7 @@ export default function HomePage() {
             onUnlockClassRequest={() => setStage("teacher")}
             onChangeStudentName={handleChangeStudentName}
             onOpenMyReport={() => void handleOpenMyDigitalReport()}
+            onOpenStarShop={handleOpenStarShop}
             onChangeSchoolTrack={handleChangeSchoolTrack}
             onChangeGrade={handleChangeGrade}
             onChangeSubject={handleChangeSubject}
@@ -999,6 +1100,7 @@ export default function HomePage() {
             studentProfile={studentProfile}
             newlyEarnedBadges={newlyEarnedBadges}
             onOpenDigitalReport={() => void handleOpenMyDigitalReport()}
+            onOpenStarShop={handleOpenStarShop}
             onStartAdaptiveNext={handleStartAdaptiveNext}
             onBackHome={handleResetHome}
           />
@@ -1039,6 +1141,18 @@ export default function HomePage() {
           />
         )}
       </main>
+
+      {/* Modal Toko Bintang (Tukar Bintang dengan Avatar & Tema Warna) */}
+      {showStarShop && normalizeDisplayName(studentName).length >= 2 && (
+        <StarShopModal
+          studentName={normalizeDisplayName(studentName)}
+          schoolTrack={schoolTrack}
+          grade={grade}
+          studentProfile={studentProfile}
+          onProfileUpdated={handleStarShopProfileUpdated}
+          onClose={() => setShowStarShop(false)}
+        />
+      )}
 
       {/* Dialog Konfirmasi Pindah Kelas (Mencegah anak kelas 1 tidak sengaja pindah ke kelas 6) */}
       {pendingClassChange && studentProfile && (

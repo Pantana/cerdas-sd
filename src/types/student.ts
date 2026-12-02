@@ -6,6 +6,10 @@ export interface StudentProfile {
   school_track: SchoolTrack;
   grade: GradeLevel;
   total_stars: number;
+  spent_stars?: number;
+  avatar_id?: string;
+  theme_id?: string;
+  unlocked_items?: string[];
   current_streak: number;
   longest_streak: number;
   last_active_date: string | null; // YYYY-MM-DD (waktu lokal)

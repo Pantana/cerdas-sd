@@ -3,14 +3,57 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  :root,
+  html[data-theme="default_ceria"] {
     --font-nunito: "Nunito", system-ui, -apple-system, sans-serif;
     --font-quicksand: "Quicksand", "Nunito", system-ui, sans-serif;
+    --theme-page-bg: #fffdf7;
+    --theme-header-bg: #fffdf7;
+    --theme-header-border: #e2e8f0;
+    --theme-hero-bg: #ebf7ff;
+    --theme-hero-border: #bae6fd;
+    --theme-card-border: rgba(226, 232, 240, 0.85);
+    --theme-accent: #0369a1;
+  }
+
+  html[data-theme="taman_alam"] {
+    --theme-page-bg: #ecfdf5;
+    --theme-header-bg: #e6f9f0;
+    --theme-header-border: #a7f3d0;
+    --theme-hero-bg: #d1fae5;
+    --theme-hero-border: #6ee7b7;
+    --theme-card-border: #a7f3d0;
+    --theme-accent: #047857;
+  }
+
+  html[data-theme="taman_islami"] {
+    --theme-page-bg: #f0fdfa;
+    --theme-header-bg: #e6faf7;
+    --theme-header-border: #99f6e4;
+    --theme-hero-bg: #ccfbf1;
+    --theme-hero-border: #5eead4;
+    --theme-card-border: #99f6e4;
+    --theme-accent: #0f766e;
+  }
+
+  html[data-theme="luar_angkasa"] {
+    --theme-page-bg: #eef2ff;
+    --theme-header-bg: #e0e7ff;
+    --theme-header-border: #c7d2fe;
+    --theme-hero-bg: #e0e7ff;
+    --theme-hero-border: #a5b4fc;
+    --theme-card-border: #c7d2fe;
+    --theme-accent: #3730a3;
   }
 
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--theme-page-bg);
+    transition: background-color 0.25s ease;
   }
 
   button,
@@ -62,7 +105,18 @@
 
 @layer utilities {
   .card-soft {
-    @apply bg-white rounded-2xl border-2 border-slate-200/80 shadow-playful;
+    @apply bg-white rounded-2xl border-2 shadow-playful;
+    border-color: var(--theme-card-border);
+  }
+
+  .theme-header {
+    background-color: var(--theme-header-bg);
+    border-color: var(--theme-header-border);
+  }
+
+  .theme-hero {
+    background-color: var(--theme-hero-bg);
+    border-color: var(--theme-hero-border);
   }
 
   .btn-touch {
@@ -74,14 +128,39 @@
   }
 }
 
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(-20px) rotate(0deg);
+  }
+  85% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(88vh) rotate(540deg);
+  }
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  border-radius: 3px;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
 @media print {
   @page {
     size: A4;
     margin: 14mm;
   }
 
+  html,
   body {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #0f172a !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

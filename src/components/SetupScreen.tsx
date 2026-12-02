@@ -2,32 +2,23 @@
 
 import React from "react";
 import {
-  Activity,
   Award,
-  BookMarked,
-  BookOpen,
   Building2,
-  Calculator,
-  Drama,
   FileText,
   Flame,
-  FlaskConical,
-  Globe,
-  HeartHandshake,
   Info,
-  Languages,
-  Landmark,
   Lock,
-  Music,
-  Palette,
   Play,
   School,
-  ScrollText,
-  ShieldCheck,
-  Sparkles,
+  ShoppingBag,
   Star,
   UserRound,
 } from "lucide-react";
+import StudentAvatar from "@/components/StudentAvatar";
+import {
+  SUBJECT_CARD_THEMES,
+  SubjectIconSvg,
+} from "@/components/SubjectVisualAssets";
 import {
   getSubjectsForSelection,
   getTrackDisplayLabel,
@@ -35,6 +26,7 @@ import {
   type SubjectCatalogItem,
 } from "@/lib/curriculum-catalog";
 import { getAvailableObjectives } from "@/lib/curriculum-cache";
+import { getStarBalance } from "@/lib/gamification-catalog";
 import type { GradeLevel, SchoolTrack, SubjectName } from "@/types/agents";
 import type { StudentProfile } from "@/types/student";
 
@@ -54,6 +46,7 @@ interface SetupScreenProps {
   onUnlockClassRequest?: () => void;
   onChangeStudentName: (name: string) => void;
   onOpenMyReport?: () => void;
+  onOpenStarShop?: () => void;
   onChangeSchoolTrack: (track: SchoolTrack) => void;
   onChangeGrade: (grade: GradeLevel) => void;
   onChangeSubject: (subject: SubjectName) => void;
@@ -71,32 +64,6 @@ const GRADES: { value: GradeLevel; phase: string }[] = [
   { value: 6, phase: "Fase C" },
 ];
 
-type IconComp = React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-
-const SUBJECT_ICONS: Record<SubjectName, IconComp> = {
-  Matematika: Calculator,
-  "Bahasa Indonesia": BookOpen,
-  IPAS: FlaskConical,
-  "Pendidikan Pancasila": ShieldCheck,
-  "Bahasa Inggris": Globe,
-  PJOK: Activity,
-  "Seni Rupa": Palette,
-  "Seni Musik": Music,
-  "Seni Tari": Sparkles,
-  "Seni Teater": Drama,
-  "Pendidikan Agama Islam": BookMarked,
-  "Pendidikan Agama Kristen": HeartHandshake,
-  "Pendidikan Agama Katolik": HeartHandshake,
-  "Pendidikan Agama Hindu": HeartHandshake,
-  "Pendidikan Agama Buddha": HeartHandshake,
-  "Pendidikan Agama Khonghucu": HeartHandshake,
-  "Al-Qur'an Hadis": BookMarked,
-  "Akidah Akhlak": HeartHandshake,
-  Fikih: ScrollText,
-  SKI: Landmark,
-  "Bahasa Arab": Languages,
-};
-
 export default function SetupScreen({
   studentName,
   studentNameError,
@@ -113,6 +80,7 @@ export default function SetupScreen({
   onUnlockClassRequest,
   onChangeStudentName,
   onOpenMyReport,
+  onOpenStarShop,
   onChangeSchoolTrack,
   onChangeGrade,
   onChangeSubject,
@@ -124,6 +92,7 @@ export default function SetupScreen({
   const availableObjectives = getAvailableObjectives(grade, subject);
   const phaseLabel = grade <= 2 ? "Fase A" : grade <= 4 ? "Fase B" : "Fase C";
   const trackLabel = getTrackDisplayLabel(schoolTrack);
+  const starBalance = getStarBalance(studentProfile);
   const gradeSampleTopics = availableObjectives
     .slice(0, 3)
     .map((tp) => tp.subtopic)
@@ -137,9 +106,9 @@ export default function SetupScreen({
   const miSubjects = availableSubjects.filter((s) => s.category === "khas_mi");
 
   const renderSubjectButton = (item: SubjectCatalogItem, compact = false) => {
-    const Icon = SUBJECT_ICONS[item.name] ?? BookOpen;
     const selected = subject === item.name;
     const isIntro = isIntroGradeForSubject(item.name, grade);
+    const theme = SUBJECT_CARD_THEMES[item.name] ?? SUBJECT_CARD_THEMES.Matematika;
 
     if (compact) {
       return (
@@ -148,20 +117,18 @@ export default function SetupScreen({
           type="button"
           aria-pressed={selected}
           onClick={() => onChangeSubject(item.name)}
-          className={`min-h-[48px] flex items-center gap-2 px-3 py-2.5 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
+          className={`min-h-[50px] flex items-center gap-2 px-3 py-2.5 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
             selected
               ? "bg-slate-900 border-slate-900 text-white"
-              : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft/60"
+              : `${theme.cardBg} ${theme.cardBorder} ${theme.accentText} ${theme.cardHover}`
           }`}
         >
           <span
-            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-              selected
-                ? "bg-amber-400 text-slate-950"
-                : "bg-skysoft text-sky-800 border border-sky-200"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+              selected ? "bg-white border-white" : theme.iconBg
             }`}
           >
-            <Icon className="w-4 h-4" aria-hidden={true} />
+            <SubjectIconSvg subject={item.name} className="w-5 h-5" />
           </span>
           <span className="font-bold text-xs sm:text-sm leading-tight truncate">
             {item.shortLabel}
@@ -176,20 +143,18 @@ export default function SetupScreen({
         type="button"
         aria-pressed={selected}
         onClick={() => onChangeSubject(item.name)}
-        className={`min-h-[58px] flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
+        className={`min-h-[64px] flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
           selected
             ? "bg-slate-900 border-slate-900 text-white"
-            : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft/60"
+            : `${theme.cardBg} ${theme.cardBorder} ${theme.accentText} ${theme.cardHover}`
         }`}
       >
         <span
-          className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-            selected
-              ? "bg-amber-400 text-slate-950"
-              : "bg-skysoft text-sky-800 border border-sky-200"
+          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+            selected ? "bg-white border-white" : theme.iconBg
           }`}
         >
-          <Icon className="w-5 h-5" aria-hidden={true} />
+          <SubjectIconSvg subject={item.name} className="w-7 h-7" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -199,7 +164,7 @@ export default function SetupScreen({
                 className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded shrink-0 ${
                   selected
                     ? "bg-amber-300 text-slate-950"
-                    : "bg-sunny text-amber-950 border border-amber-400"
+                    : "bg-white text-amber-950 border border-amber-500"
                 }`}
               >
                 Pengenalan
@@ -207,7 +172,7 @@ export default function SetupScreen({
             )}
           </div>
           <div
-            className={`text-xs truncate ${selected ? "text-slate-200" : "text-slate-700"}`}
+            className={`text-xs truncate ${selected ? "text-slate-200" : "text-slate-800"}`}
           >
             {item.sampleTopics}
           </div>
@@ -218,7 +183,7 @@ export default function SetupScreen({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <section className="rounded-2xl bg-skysoft border-2 border-sky-200 p-5 sm:p-7">
+      <section className="rounded-2xl theme-hero border-2 p-5 sm:p-7">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-2">
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
@@ -290,31 +255,46 @@ export default function SetupScreen({
 
             {studentProfile && (
               <div className="pt-1 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sunny/70 border border-amber-400 px-3 py-2 text-xs font-extrabold text-slate-900">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="inline-flex items-center gap-1">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700" aria-hidden="true" />
-                      {studentProfile.total_stars} Bintang
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Flame className="w-3.5 h-3.5 text-orange-700" aria-hidden="true" />
-                      Streak {studentProfile.current_streak} Hr
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Award className="w-3.5 h-3.5 text-sky-800" aria-hidden="true" />
-                      {badgeCount} Lencana
-                    </span>
+                <div className="rounded-xl bg-sunny/80 border border-amber-400 p-3 space-y-2.5 text-xs font-extrabold text-slate-900">
+                  <div className="flex items-center gap-2.5">
+                    <StudentAvatar avatarId={studentProfile.avatar_id} size="sm" />
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="inline-flex items-center gap-1">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700" aria-hidden="true" />
+                        Saldo {starBalance} ★ (Total {studentProfile.total_stars})
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Flame className="w-3.5 h-3.5 text-orange-700" aria-hidden="true" />
+                        Streak {studentProfile.current_streak} Hr
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Award className="w-3.5 h-3.5 text-sky-800" aria-hidden="true" />
+                        {badgeCount} Lencana
+                      </span>
+                    </div>
                   </div>
-                  {onOpenMyReport && (
-                    <button
-                      type="button"
-                      onClick={onOpenMyReport}
-                      className="inline-flex items-center gap-1 text-sky-900 underline font-extrabold"
-                    >
-                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                      Rapor Digital
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onOpenStarShop && (
+                      <button
+                        type="button"
+                        onClick={onOpenStarShop}
+                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+                        Toko Bintang (Avatar &amp; Tema)
+                      </button>
+                    )}
+                    {onOpenMyReport && (
+                      <button
+                        type="button"
+                        onClick={onOpenMyReport}
+                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-white hover:bg-sky-50 border border-sky-700 text-sky-900 text-xs font-extrabold"
+                      >
+                        <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                        Rapor Digital
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <p className="text-xs font-semibold text-sky-950 bg-skysoft border border-sky-200 rounded-lg px-3 py-1.5">
                   Profil terdaftar: <strong>{studentProfile.school_track} Kelas {studentProfile.grade}</strong>.

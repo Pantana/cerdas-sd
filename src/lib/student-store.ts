@@ -1,4 +1,15 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import {
+  DEFAULT_AVATAR_ID,
+  DEFAULT_THEME_ID,
+  getStarBalance,
+  isValidAvatarId,
+  isValidThemeId,
+  normalizeUnlockedItems,
+  type AvatarId,
+  type ThemeId,
+} from "@/lib/gamification-catalog";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   EvaluationReportOutput,
   GeneratedQuestion,
@@ -177,6 +188,97 @@ export function getLocalStudentBadges(studentKey: string): StudentBadgeRecord[] 
   return all[cleanKey] ?? [];
 }
 
+function mapRemoteStudentRow(
+  row: Record<string, unknown>,
+  localFallback?: StudentProfile | null
+): StudentProfile {
+  const remoteAvatar = isValidAvatarId(row.avatar_id)
+    ? row.avatar_id
+    : localFallback?.avatar_id && isValidAvatarId(localFallback.avatar_id)
+      ? localFallback.avatar_id
+      : DEFAULT_AVATAR_ID;
+  const remoteTheme = isValidThemeId(row.theme_id)
+    ? row.theme_id
+    : localFallback?.theme_id && isValidThemeId(localFallback.theme_id)
+      ? localFallback.theme_id
+      : DEFAULT_THEME_ID;
+  const remoteSpent =
+    typeof row.spent_stars === "number"
+      ? Math.max(0, row.spent_stars)
+      : Math.max(0, Number(localFallback?.spent_stars ?? 0));
+  const remoteUnlocked = Array.isArray(row.unlocked_items)
+    ? normalizeUnlockedItems([
+        ...row.unlocked_items,
+        ...(localFallback?.unlocked_items ?? []),
+      ])
+    : normalizeUnlockedItems(localFallback?.unlocked_items);
+
+  return {
+    student_key: String(row.student_key),
+    display_name: String(row.display_name),
+    school_track: row.school_track === "MI" ? "MI" : "SD",
+    grade: (Number(row.grade) >= 1 && Number(row.grade) <= 6
+      ? Number(row.grade)
+      : 4) as GradeLevel,
+    total_stars: Number(row.total_stars ?? 0),
+    spent_stars: remoteSpent,
+    avatar_id: remoteAvatar,
+    theme_id: remoteTheme,
+    unlocked_items: remoteUnlocked,
+    current_streak: Number(row.current_streak ?? 0),
+    longest_streak: Number(row.longest_streak ?? 0),
+    last_active_date: row.last_active_date ? String(row.last_active_date) : null,
+    updated_at: String(row.updated_at ?? new Date().toISOString()),
+  };
+}
+
+async function upsertStudentRowSafe(
+  supabase: SupabaseClient,
+  profile: StudentProfile
+): Promise<{ syncedFull: boolean; syncedBase: boolean }> {
+  const fullPayload = {
+    student_key: profile.student_key,
+    display_name: profile.display_name,
+    school_track: profile.school_track,
+    grade: profile.grade,
+    total_stars: profile.total_stars,
+    spent_stars: Math.max(0, Number(profile.spent_stars ?? 0)),
+    avatar_id: isValidAvatarId(profile.avatar_id) ? profile.avatar_id : DEFAULT_AVATAR_ID,
+    theme_id: isValidThemeId(profile.theme_id) ? profile.theme_id : DEFAULT_THEME_ID,
+    unlocked_items: normalizeUnlockedItems(profile.unlocked_items),
+    current_streak: profile.current_streak,
+    longest_streak: profile.longest_streak,
+    last_active_date: profile.last_active_date,
+    updated_at: profile.updated_at,
+  };
+
+  const first = await supabase
+    .from("students")
+    .upsert(fullPayload, { onConflict: "student_key" });
+
+  if (!first.error) {
+    return { syncedFull: true, syncedBase: true };
+  }
+
+  // Fallback otomatis bila kolom migrasi Toko Bintang belum dijalankan di Supabase
+  const basePayload = {
+    student_key: profile.student_key,
+    display_name: profile.display_name,
+    school_track: profile.school_track,
+    grade: profile.grade,
+    total_stars: profile.total_stars,
+    current_streak: profile.current_streak,
+    longest_streak: profile.longest_streak,
+    last_active_date: profile.last_active_date,
+    updated_at: profile.updated_at,
+  };
+  const fallback = await supabase
+    .from("students")
+    .upsert(basePayload, { onConflict: "student_key" });
+
+  return { syncedFull: false, syncedBase: !fallback.error };
+}
+
 /**
  * Cari profil siswa berdasarkan student_key (cek localStorage lebih dulu, lalu Supabase).
  * Berguna untuk mendeteksi kelas terdaftar siswa walaupun membuka dari perangkat baru.
@@ -199,19 +301,7 @@ export async function lookupStudentProfile(
         .maybeSingle();
 
       if (!error && data) {
-        const remote: StudentProfile = {
-          student_key: String(data.student_key),
-          display_name: String(data.display_name),
-          school_track: data.school_track === "MI" ? "MI" : "SD",
-          grade: (Number(data.grade) >= 1 && Number(data.grade) <= 6
-            ? Number(data.grade)
-            : 4) as GradeLevel,
-          total_stars: Number(data.total_stars ?? 0),
-          current_streak: Number(data.current_streak ?? 0),
-          longest_streak: Number(data.longest_streak ?? 0),
-          last_active_date: data.last_active_date ? String(data.last_active_date) : null,
-          updated_at: String(data.updated_at ?? new Date().toISOString()),
-        };
+        const remote = mapRemoteStudentRow(data as Record<string, unknown>, local);
 
         if (!local || remote.updated_at >= local.updated_at) {
           const map = readLocalStudents();
@@ -427,6 +517,14 @@ export async function upsertStudentProfile(params: {
     school_track: params.schoolTrack,
     grade: params.grade,
     total_stars: existing?.total_stars ?? 0,
+    spent_stars: Math.max(0, Number(existing?.spent_stars ?? 0)),
+    avatar_id: isValidAvatarId(existing?.avatar_id)
+      ? existing.avatar_id
+      : DEFAULT_AVATAR_ID,
+    theme_id: isValidThemeId(existing?.theme_id)
+      ? existing.theme_id
+      : DEFAULT_THEME_ID,
+    unlocked_items: normalizeUnlockedItems(existing?.unlocked_items),
     current_streak: existing?.current_streak ?? 0,
     longest_streak: existing?.longest_streak ?? 0,
     last_active_date: existing?.last_active_date ?? null,
@@ -453,22 +551,34 @@ export async function upsertStudentProfile(params: {
         .maybeSingle();
 
       if (remoteRow) {
+        const mappedRemote = mapRemoteStudentRow(
+          remoteRow as Record<string, unknown>,
+          profile
+        );
         const merged: StudentProfile = {
           ...profile,
-          total_stars: Math.max(profile.total_stars, Number(remoteRow.total_stars ?? 0)),
-          current_streak: Math.max(profile.current_streak, Number(remoteRow.current_streak ?? 0)),
-          longest_streak: Math.max(profile.longest_streak, Number(remoteRow.longest_streak ?? 0)),
-          last_active_date:
-            profile.last_active_date ||
-            (remoteRow.last_active_date ? String(remoteRow.last_active_date) : null),
+          total_stars: Math.max(profile.total_stars, mappedRemote.total_stars),
+          spent_stars: Math.max(
+            Number(profile.spent_stars ?? 0),
+            Number(mappedRemote.spent_stars ?? 0)
+          ),
+          avatar_id: mappedRemote.avatar_id || profile.avatar_id,
+          theme_id: mappedRemote.theme_id || profile.theme_id,
+          unlocked_items: normalizeUnlockedItems([
+            ...(profile.unlocked_items ?? []),
+            ...(mappedRemote.unlocked_items ?? []),
+          ]),
+          current_streak: Math.max(profile.current_streak, mappedRemote.current_streak),
+          longest_streak: Math.max(profile.longest_streak, mappedRemote.longest_streak),
+          last_active_date: profile.last_active_date || mappedRemote.last_active_date,
           updated_at: nowIso,
         };
         localMap[student_key] = merged;
         writeLocalStudents(localMap);
-        await supabase.from("students").upsert(merged, { onConflict: "student_key" });
+        await upsertStudentRowSafe(supabase, merged);
         return merged;
       } else {
-        await supabase.from("students").upsert(profile, { onConflict: "student_key" });
+        await upsertStudentRowSafe(supabase, profile);
       }
     }
   } catch {
@@ -476,6 +586,112 @@ export async function upsertStudentProfile(params: {
   }
 
   return profile;
+}
+
+/**
+ * Menukar bintang atau memakai avatar / tema di Toko Bintang.
+ * PENTING: Menambah spent_stars saja, TIDAK mengurangi total_stars agar rekap Rapor Digital & Guru tetap utuh.
+ */
+export async function purchaseOrEquipStarShopItem(params: {
+  displayName: string;
+  schoolTrack: SchoolTrack;
+  grade: GradeLevel;
+  itemType: "avatar" | "theme";
+  itemId: AvatarId | ThemeId;
+  cost: number;
+}): Promise<
+  | { ok: true; profile: StudentProfile; purchasedNow: boolean; syncedToSupabase: boolean }
+  | { ok: false; error: string }
+> {
+  const display_name = normalizeDisplayName(params.displayName);
+  const student_key = toStudentKey(display_name);
+  if (student_key.length < 2) {
+    return {
+      ok: false,
+      error: "Isi Nama Lengkap Siswa terlebih dahulu untuk membuka Toko Bintang.",
+    };
+  }
+
+  const localMap = readLocalStudents();
+  const existing = localMap[student_key];
+  const nowIso = new Date().toISOString();
+
+  const current: StudentProfile = existing ?? {
+    student_key,
+    display_name,
+    school_track: params.schoolTrack,
+    grade: params.grade,
+    total_stars: 0,
+    spent_stars: 0,
+    avatar_id: DEFAULT_AVATAR_ID,
+    theme_id: DEFAULT_THEME_ID,
+    unlocked_items: normalizeUnlockedItems(),
+    current_streak: 0,
+    longest_streak: 0,
+    last_active_date: null,
+    updated_at: nowIso,
+  };
+
+  const itemKey = `${params.itemType}:${params.itemId}`;
+  const unlockedSet = new Set(normalizeUnlockedItems(current.unlocked_items));
+  const alreadyOwned = unlockedSet.has(itemKey) || params.cost <= 0;
+
+  let nextSpent = Math.max(0, Number(current.spent_stars ?? 0));
+  let purchasedNow = false;
+
+  if (!alreadyOwned) {
+    const balance = getStarBalance(current);
+    if (balance < params.cost) {
+      return {
+        ok: false,
+        error: `Saldo bintang belum cukup. Butuh ${params.cost - balance} bintang lagi!`,
+      };
+    }
+    nextSpent += params.cost;
+    unlockedSet.add(itemKey);
+    purchasedNow = true;
+  }
+
+  const nextProfile: StudentProfile = {
+    ...current,
+    display_name: current.display_name || display_name,
+    spent_stars: nextSpent,
+    avatar_id:
+      params.itemType === "avatar"
+        ? (params.itemId as AvatarId)
+        : isValidAvatarId(current.avatar_id)
+          ? current.avatar_id
+          : DEFAULT_AVATAR_ID,
+    theme_id:
+      params.itemType === "theme"
+        ? (params.itemId as ThemeId)
+        : isValidThemeId(current.theme_id)
+          ? current.theme_id
+          : DEFAULT_THEME_ID,
+    unlocked_items: Array.from(unlockedSet),
+    updated_at: nowIso,
+  };
+
+  localMap[student_key] = nextProfile;
+  writeLocalStudents(localMap);
+
+  let syncedToSupabase = false;
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      const syncRes = await upsertStudentRowSafe(supabase, nextProfile);
+      syncedToSupabase = syncRes.syncedFull;
+    }
+  } catch {
+    // Tetap sukses 100% di localStorage
+  }
+
+  return {
+    ok: true,
+    profile: nextProfile,
+    purchasedNow,
+    syncedToSupabase,
+  };
 }
 
 // ============================================================================
@@ -527,6 +743,10 @@ export async function recordQuizAttempt(params: {
     school_track: params.schoolTrack,
     grade: params.grade,
     total_stars: (prev?.total_stars ?? 0) + starsEarned,
+    spent_stars: Math.max(0, Number(prev?.spent_stars ?? 0)),
+    avatar_id: isValidAvatarId(prev?.avatar_id) ? prev.avatar_id : DEFAULT_AVATAR_ID,
+    theme_id: isValidThemeId(prev?.theme_id) ? prev.theme_id : DEFAULT_THEME_ID,
+    unlocked_items: normalizeUnlockedItems(prev?.unlocked_items),
     current_streak: nextStreak,
     longest_streak: longestStreak,
     last_active_date: today,
@@ -672,9 +892,7 @@ export async function recordQuizAttempt(params: {
   try {
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
-      await supabase
-        .from("students")
-        .upsert(updatedProfile, { onConflict: "student_key" });
+      await upsertStudentRowSafe(supabase, updatedProfile);
 
       await supabase.from("quiz_attempts").insert({
         id: attempt.id,
@@ -740,17 +958,7 @@ export async function fetchAllStudents(): Promise<StudentProfile[]> {
         for (const row of data) {
           const key = String(row.student_key);
           const local = merged.get(key);
-          const remote: StudentProfile = {
-            student_key: key,
-            display_name: String(row.display_name),
-            school_track: row.school_track === "MI" ? "MI" : "SD",
-            grade: (Number(row.grade) || 4) as GradeLevel,
-            total_stars: Number(row.total_stars ?? 0),
-            current_streak: Number(row.current_streak ?? 0),
-            longest_streak: Number(row.longest_streak ?? 0),
-            last_active_date: row.last_active_date ? String(row.last_active_date) : null,
-            updated_at: String(row.updated_at ?? new Date().toISOString()),
-          };
+          const remote = mapRemoteStudentRow(row as Record<string, unknown>, local);
 
           if (!local || remote.updated_at >= local.updated_at) {
             merged.set(key, remote);

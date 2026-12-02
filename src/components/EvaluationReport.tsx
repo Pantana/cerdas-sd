@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Award,
@@ -12,12 +12,17 @@ import {
   Home,
   RefreshCw,
   Rocket,
+  ShoppingBag,
   Star,
   Target,
   Users,
   XCircle,
 } from "lucide-react";
 import BidiText from "@/components/BidiText";
+import CelebrationConfetti from "@/components/CelebrationConfetti";
+import StudentAvatar from "@/components/StudentAvatar";
+import { playCelebrationFanfare } from "@/lib/celebration-audio";
+import { getStarBalance } from "@/lib/gamification-catalog";
 import type {
   EvaluationReportOutput,
   GradeLevel,
@@ -35,6 +40,7 @@ interface EvaluationReportProps {
   studentProfile?: StudentProfile | null;
   newlyEarnedBadges?: StudentBadgeRecord[];
   onOpenDigitalReport?: () => void;
+  onOpenStarShop?: () => void;
   onStartAdaptiveNext: () => void;
   onBackHome: () => void;
 }
@@ -66,15 +72,27 @@ export default function EvaluationReport({
   studentProfile,
   newlyEarnedBadges = [],
   onOpenDigitalReport,
+  onOpenStarShop,
   onStartAdaptiveNext,
   onBackHome,
 }: EvaluationReportProps) {
   const [openReviewId, setOpenReviewId] = useState<string | null>(
     report.questionReviews[0]?.questionId ?? null
   );
+  const playedFanfareRef = useRef(false);
+
+  // Putar fanfare lembut HANYA di halaman hasil akhir (mematuhi tombol Mute di header)
+  useEffect(() => {
+    if (playedFanfareRef.current) return;
+    playedFanfareRef.current = true;
+    playCelebrationFanfare(report.score);
+  }, [report.score]);
+
+  const starBalance = getStarBalance(studentProfile);
 
   return (
     <div className="space-y-6 pb-10">
+      <CelebrationConfetti score={report.score} />
       {/* 1. Kartu Skor & Apresiasi Ramah Anak */}
       <section className="rounded-2xl bg-sunny border-2 border-amber-300 p-6 sm:p-8 text-center space-y-4">
         <div className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1 text-xs font-extrabold text-slate-900 border border-amber-400">
@@ -129,10 +147,11 @@ export default function EvaluationReport({
         {studentProfile && (
           <div className="pt-2 flex flex-col items-center gap-2.5">
             <div className="inline-flex flex-wrap items-center justify-center gap-3 bg-white px-4 py-2 rounded-xl border border-amber-400 text-xs sm:text-sm font-extrabold text-slate-900">
+              <StudentAvatar avatarId={studentProfile.avatar_id} size="sm" />
               <span>{studentProfile.display_name}</span>
               <span className="inline-flex items-center gap-1 text-amber-900">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-600" aria-hidden="true" />
-                +{report.starRating} (Total {studentProfile.total_stars} Bintang)
+                +{report.starRating} (Saldo {starBalance} · Total {studentProfile.total_stars})
               </span>
               <span className="inline-flex items-center gap-1 text-orange-900">
                 <Flame className="w-4 h-4 text-orange-600" aria-hidden="true" />
@@ -154,16 +173,28 @@ export default function EvaluationReport({
               </div>
             )}
 
-            {onOpenDigitalReport && (
-              <button
-                type="button"
-                onClick={onOpenDigitalReport}
-                className="btn-touch inline-flex items-center gap-2 px-5 bg-white hover:bg-slate-100 text-sky-900 border-2 border-sky-700 text-xs sm:text-sm"
-              >
-                <FileText className="w-4 h-4" aria-hidden="true" />
-                Buka Rapor Digital Lengkap &amp; Cetak PDF
-              </button>
-            )}
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {onOpenStarShop && (
+                <button
+                  type="button"
+                  onClick={onOpenStarShop}
+                  className="btn-touch inline-flex items-center gap-2 px-5 bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs sm:text-sm"
+                >
+                  <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+                  Tukar Bintang di Toko ({starBalance} ★)
+                </button>
+              )}
+              {onOpenDigitalReport && (
+                <button
+                  type="button"
+                  onClick={onOpenDigitalReport}
+                  className="btn-touch inline-flex items-center gap-2 px-5 bg-white hover:bg-slate-100 text-sky-900 border-2 border-sky-700 text-xs sm:text-sm"
+                >
+                  <FileText className="w-4 h-4" aria-hidden="true" />
+                  Buka Rapor Digital Lengkap &amp; Cetak PDF
+                </button>
+              )}
+            </div>
           </div>
         )}
       </section>

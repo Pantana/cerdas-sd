@@ -13,6 +13,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import BidiText from "@/components/BidiText";
+import StudentAvatar from "@/components/StudentAvatar";
 import { getTrackDisplayLabel } from "@/lib/curriculum-catalog";
 import type { GradeLevel, SubjectName } from "@/types/agents";
 import type {
@@ -253,19 +254,22 @@ export default function DigitalReportView({
       {/* Kop Rapor Digital (tampil rapi di layar maupun cetak) */}
       <section className="card-soft p-5 sm:p-6 bg-skysoft/70 border-sky-300 print:border-slate-800 print:bg-white print:shadow-none space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-sky-200 print:border-slate-400 pb-3">
-          <div>
-            <div className="text-xs font-extrabold uppercase tracking-wider text-sky-900">
-              Rapor Digital CerdasSD &amp; MI
+          <div className="flex items-start gap-3">
+            <StudentAvatar avatarId={student.avatar_id} size="md" className="mt-0.5" />
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-sky-900">
+                Rapor Digital CerdasSD &amp; MI
+              </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">
+                {student.display_name}
+              </h2>
+              <p className="text-sm font-semibold text-slate-800 mt-0.5">
+                {trackLabel} · Kelas {gradeScope === "ALL" ? student.grade : gradeScope} · Kode Siswa:{" "}
+                <code className="text-xs font-bold bg-white px-2 py-0.5 rounded border border-slate-300">
+                  {student.student_key}
+                </code>
+              </p>
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">
-              {student.display_name}
-            </h2>
-            <p className="text-sm font-semibold text-slate-800 mt-0.5">
-              {trackLabel} · Kelas {gradeScope === "ALL" ? student.grade : gradeScope} · Kode Siswa:{" "}
-              <code className="text-xs font-bold bg-white px-2 py-0.5 rounded border border-slate-300">
-                {student.student_key}
-              </code>
-            </p>
           </div>
           <div className="text-xs font-bold text-slate-700 sm:text-right">
             <div>Tanggal Cetak: {printedDate}</div>
