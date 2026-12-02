@@ -10,7 +10,7 @@ import {
   AGENT_1_SYLLABUS_PROMPT,
   AGENT_2_MATERIAL_PROMPT,
   AGENT_3_QUESTION_PROMPT,
-  AGENT_4_EVALUATOR_PROMPT,
+  buildAgent4EvaluatorPrompt,
   buildAgent6AuditorPrompt,
   getGradeCognitiveProfile,
 } from "@/lib/agents/prompts";
@@ -588,6 +588,17 @@ export async function orchestrateEvaluation(
 
   const cognitiveProfile = getGradeCognitiveProfile(grade);
 
+  // Jangan kirim angka heuristik kasar (misal 65%) ke Agent 4 untuk soal terbuka agar tidak membiasakan skor
+  const gradedAnswersForAgent4 = deterministicGrades.map((item) =>
+    item.needsSemanticEvaluation
+      ? {
+          ...item,
+          creditPercent: null,
+          status: "pending_semantic_evaluation",
+        }
+      : item
+  );
+
   const agent4Prompt = JSON.stringify({
     grade,
     subject,
@@ -602,29 +613,31 @@ export async function orchestrateEvaluation(
       correctCount,
       totalQuestions: deterministicGrades.length,
     },
-    gradedAnswers: deterministicGrades,
+    gradedAnswers: gradedAnswersForAgent4,
   });
 
   const rawReport = await runStructuredAgent<EvaluationReportOutput>({
-    systemInstruction: AGENT_4_EVALUATOR_PROMPT,
-    userPrompt: `Analisis hasil latihan siswa secara adil, berikan nilai parsial (0-100%) untuk soal dengan needsSemanticEvaluation=true, pastikan pembahasan logis dan tidak sumbang, serta hasilkan feedback Agent 2 & 3:\n${agent4Prompt}`,
+    systemInstruction: buildAgent4EvaluatorPrompt({ grade, subject }),
+    userPrompt: `Baca setiap jawaban siswa secara utuh terlebih dahulu, nilai berbasis pemahaman konsep (beri 100 penuh jika inti konsep benar seperti "seri" untuk "Rangkaian Seri", jangan memotong nilai karena penulisan singkat/non-resmi), susun analisis kemampuan per topik, serta rumuskan umpan balik untuk Agen 2 dan Agen 3:\n${agent4Prompt}`,
     responseSchema: evaluatorAgentSchema,
-    temperature: 0.3,
+    temperature: 0.25,
     timeoutMs: 36_000,
   });
 
-  // Guardrail server: gabungkan nilai deterministik + nilai semantik parsial Agent 4 secara akurat
+  // Guardrail server: gabungkan nilai deterministik + nilai semantik Agent 4 secara adil
   const reviewMap = new Map(rawReport.questionReviews.map((r) => [r.questionId, r]));
 
   const reconciledReviews = deterministicGrades.map((det) => {
     const aiReview = reviewMap.get(det.questionId);
-    const creditPercent = det.needsSemanticEvaluation
+    const rawCredit = det.needsSemanticEvaluation
       ? Math.min(Math.max(Math.round(aiReview?.creditPercent ?? det.creditPercent), 0), 100)
       : det.creditPercent;
 
     const status: "correct" | "partial" | "incorrect" =
-      creditPercent >= 90 ? "correct" : creditPercent > 0 ? "partial" : "incorrect";
+      rawCredit >= 90 ? "correct" : rawCredit > 0 ? "partial" : "incorrect";
     const isCorrect = status === "correct";
+    // Konsep yang dinilai benar (>= 90%) selalu dibulatkan penuh menjadi 100% agar adil bagi anak SD
+    const creditPercent = isCorrect ? 100 : rawCredit;
 
     const fallbackFeedback =
       status === "correct"

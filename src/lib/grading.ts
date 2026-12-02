@@ -119,17 +119,77 @@ const FRACTION_PHRASES: Record<string, number> = {
   sepersepuluh: 0.1,
 };
 
+// Kata kategori/konteks yang sering sudah disebut di pertanyaan (misal "Rangkaian Seri" dijawab "seri").
+const CONTEXT_HEAD_NOUNS = new Set([
+  "rangkaian",
+  "listrik",
+  "gaya",
+  "energi",
+  "norma",
+  "sudut",
+  "bangun",
+  "datar",
+  "ruang",
+  "majas",
+  "metamorfosis",
+  "sila",
+  "kalimat",
+  "perubahan",
+  "wujud",
+  "proses",
+  "tahap",
+  "fase",
+  "hukum",
+  "jenis",
+  "sifat",
+  "siklus",
+  "sistem",
+  "organ",
+  "bagian",
+  "tumbuhan",
+  "tanaman",
+  "hewan",
+  "planet",
+  "bilangan",
+  "pecahan",
+  "satuan",
+  "kata",
+  "teks",
+  "surat",
+  "pidato",
+  "sumber",
+  "alat",
+]);
+
+const NEGATION_WORDS = new Set(["tidak", "bukan", "belum", "tanpa", "jangan", "tak", "bkn", "tdk"]);
+
 function normalizeText(value: string): string {
   return value
     .toLowerCase()
     .trim()
     .replace(/['"`]/g, "")
+    .replace(/[-_]/g, " ")
     .replace(/[?!;:]/g, " ")
-    // Pertahankan titik di antara digit (desimal "0.5" atau ribuan "5.000"), hapus titik kalimat.
-    .replace(/(?<!\d)\.(?!\d)/g, " ")
-    .replace(/\.(?=\s|$)/g, " ")
+    // Pertahankan titik/koma di antara digit (desimal "0,5" / "0.5" atau ribuan "5.000"), hapus tanda baca kalimat.
+    .replace(/(?<!\d)[.,](?!\d)/g, " ")
+    .replace(/[.,](?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function hasNegation(normText: string): boolean {
+  return normText.split(" ").some((token) => NEGATION_WORDS.has(token));
+}
+
+function extractCoreConcept(normText: string, promptContextTokens: Set<string>): string {
+  const tokens = normText.split(" ").filter(Boolean);
+  if (tokens.length <= 1) return normText;
+
+  const core = tokens.filter(
+    (token) => !CONTEXT_HEAD_NOUNS.has(token) && !promptContextTokens.has(token)
+  );
+  // Hanya reduksi jika masih tersisa minimal 1 kata inti bermakna
+  return core.length >= 1 ? core.join(" ") : normText;
 }
 
 function stripFillerPrefixes(text: string): string {
@@ -413,14 +473,16 @@ function levenshteinDistance(a: string, b: string): number {
 
 /**
  * Memeriksa kesetaraan jawaban secara fleksibel (tidak kaku exact string):
- * - Setara nilai angka <-> kata bilangan Indonesia/Inggris & pecahan (misal "5" == "lima" == "five", "1/2" == "setengah" == "0,5")
+ * - Setara nilai angka <-> kata bilangan Indonesia/Inggris & pecahan (misal "5" == "lima", "1/2" == "setengah" == "0,5")
  * - Mengabaikan awalan umum ("jawabannya ...", "yaitu ...") dan kata bantu hitung ("buah", "apel")
- * - Toleransi salah ketik ringan 1 huruf untuk kata non-angka >= 5 huruf
+ * - Mengakui jawaban inti konsep tanpa mengulang kata konteks dari pertanyaan (misal kunci "Rangkaian Seri" dijawab "seri" = 100%)
+ * - Toleransi salah ketik ringan untuk kata non-angka >= 5 huruf (termasuk setelah reduksi konteks, misal "pararel" == "rangkaian paralel")
  */
 export function isFlexibleEquivalent(
   studentAnswer: string,
   correctAnswer: string,
-  acceptedAnswers: string[] = []
+  acceptedAnswers: string[] = [],
+  questionPrompt = ""
 ): boolean {
   const normStudent = stripFillerPrefixes(studentAnswer);
   if (!normStudent) return false;
@@ -455,12 +517,36 @@ export function isFlexibleEquivalent(
     if (refHasNumber) return false;
   }
 
-  // 3. Toleransi salah ketik ringan untuk jawaban teks non-bilangan.
+  // 3. Kesetaraan inti konsep (mengabaikan kata kategori/konteks yang sudah disebut di soal, misal "seri" == "rangkaian seri")
+  const promptContextTokens = new Set(
+    normalizeText(questionPrompt)
+      .split(" ")
+      .filter((t) => t.length >= 4 && !NEGATION_WORDS.has(t))
+  );
+  const studentNeg = hasNegation(normStudent);
+  const studentCore = extractCoreConcept(normStudent, promptContextTokens);
+
   for (const ref of references) {
-    if (ref.length >= 5 && !/\d/.test(ref) && !/\d/.test(normStudent)) {
-      const maxEdits = ref.length >= 9 ? 2 : 1;
-      if (levenshteinDistance(normStudent, ref) <= maxEdits) {
-        return true;
+    if (studentNeg !== hasNegation(ref)) continue;
+
+    const refCore = extractCoreConcept(ref, promptContextTokens);
+    if (studentCore && refCore && studentCore === refCore) {
+      return true;
+    }
+
+    // Toleransi salah ketik ringan untuk jawaban teks non-bilangan (baik bentuk penuh maupun bentuk inti konsep).
+    if (!/\d/.test(ref) && !/\d/.test(normStudent)) {
+      if (ref.length >= 5) {
+        const maxEdits = ref.length >= 9 ? 2 : 1;
+        if (levenshteinDistance(normStudent, ref) <= maxEdits) {
+          return true;
+        }
+      }
+      if (refCore.length >= 5 && studentCore.length >= 4) {
+        const maxCoreEdits = refCore.length >= 9 ? 2 : 1;
+        if (levenshteinDistance(studentCore, refCore) <= maxCoreEdits) {
+          return true;
+        }
       }
     }
   }
@@ -475,12 +561,13 @@ export function isFlexibleEquivalent(
 export function estimateTextOverlapPercent(
   studentAnswer: string,
   correctAnswer: string,
-  acceptedAnswers: string[] = []
+  acceptedAnswers: string[] = [],
+  questionPrompt = ""
 ): number {
   const normStudent = stripFillerPrefixes(studentAnswer);
   if (!normStudent) return 0;
 
-  if (isFlexibleEquivalent(studentAnswer, correctAnswer, acceptedAnswers)) {
+  if (isFlexibleEquivalent(studentAnswer, correctAnswer, acceptedAnswers, questionPrompt)) {
     return 100;
   }
 
@@ -608,7 +695,7 @@ export function gradeStudentSubmission(
         };
       }
 
-      if (isFlexibleEquivalent(answerStr, q.correctAnswer, q.acceptedAnswers)) {
+      if (isFlexibleEquivalent(answerStr, q.correctAnswer, q.acceptedAnswers, q.prompt)) {
         return {
           questionId: q.id,
           format: q.format,
@@ -628,7 +715,8 @@ export function gradeStudentSubmission(
       const heuristicPercent = estimateTextOverlapPercent(
         answerStr,
         q.correctAnswer,
-        q.acceptedAnswers
+        q.acceptedAnswers,
+        q.prompt
       );
       const status: AnswerGradeStatus =
         heuristicPercent >= 95
