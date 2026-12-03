@@ -233,7 +233,7 @@ export default function SetupScreen({
               id="student-full-name"
               type="text"
               required
-              autoComplete="name"
+              autoComplete="off"
               value={studentName}
               onChange={(e) => onChangeStudentName(e.target.value)}
               placeholder="Contoh: Aisyah Putri Rahma"

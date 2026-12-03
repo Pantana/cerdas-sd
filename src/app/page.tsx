@@ -26,7 +26,6 @@ import {
   applyThemeToDocument,
   getStarBalance,
   isValidThemeId,
-  readStoredGlobalTheme,
 } from "@/lib/gamification-catalog";
 import {
   buildScopeKey,
@@ -40,7 +39,6 @@ import {
   isCloudSyncEnabled,
   lookupStudentProfile,
   normalizeDisplayName,
-  readActiveStudent,
   recordQuizAttempt,
   syncAllLocalDataToSupabase,
   toStudentKey,
@@ -171,7 +169,8 @@ export default function HomePage() {
     }
   };
 
-  // Pulihkan parameter URL (?track=SD&grade=1&lock=1) serta sesi siswa aktif di browser
+  // Pulihkan parameter URL (?track=SD&grade=1&lock=1), tema default, & preferensi suara.
+  // Kolom Nama Lengkap Siswa sengaja dibiarkan kosong saat awal agar tidak tertukar dengan siswa sebelumnya.
   useEffect(() => {
     let urlLocked = false;
     let urlTrack: SchoolTrack | null = null;
@@ -194,26 +193,11 @@ export default function HomePage() {
       }
     }
 
-    const saved = readActiveStudent();
-    if (saved) {
-      setStudentName(saved.display_name);
-      const localProfile = getLocalStudentProfile(saved.student_key);
-      setStudentProfile(localProfile);
-      setBadgeCount(getLocalStudentBadges(saved.student_key).length);
-      syncedProfileKeyRef.current = saved.student_key;
-      if (localProfile?.theme_id && isValidThemeId(localProfile.theme_id)) {
-        applyThemeToDocument(localProfile.theme_id);
-      } else {
-        applyThemeToDocument(readStoredGlobalTheme());
-      }
-    } else {
-      applyThemeToDocument(readStoredGlobalTheme());
-    }
-
+    applyThemeToDocument(DEFAULT_THEME_ID);
     setSoundMuted(readSoundMuted());
 
-    const nextTrack: SchoolTrack = urlTrack ?? saved?.school_track ?? "SD";
-    const nextGrade: GradeLevel = urlGrade ?? saved?.grade ?? 4;
+    const nextTrack: SchoolTrack = urlTrack ?? "SD";
+    const nextGrade: GradeLevel = urlGrade ?? 4;
     setSchoolTrack(nextTrack);
     setGrade(nextGrade);
     if (urlLocked) {
@@ -872,20 +856,18 @@ export default function HomePage() {
   };
 
   const handleBackFromTeacher = () => {
-    // Sinkronkan ulang state lokal setelah guru melakukan hapus/reset atau ubah kelas siswa
-    const active = readActiveStudent();
-    if (!active) {
+    // Segarkan profil hanya jika di tab ini memang sedang ada nama yang diketik; jangan isi otomatis nama siswa lain
+    const key = toStudentKey(studentName);
+    if (key.length < 2) {
       syncedProfileKeyRef.current = null;
-      setStudentName("");
       setStudentProfile(null);
       setBadgeCount(0);
     } else {
-      const localProfile = getLocalStudentProfile(active.student_key);
-      setStudentName(active.display_name);
+      const localProfile = getLocalStudentProfile(key);
       setStudentProfile(localProfile);
-      setBadgeCount(getLocalStudentBadges(active.student_key).length);
-      if (!isClassLocked) {
-        applyTrackAndGrade(active.school_track, active.grade);
+      setBadgeCount(getLocalStudentBadges(key).length);
+      if (localProfile && !isClassLocked) {
+        applyTrackAndGrade(localProfile.school_track, localProfile.grade);
       }
     }
     handleResetHome();
