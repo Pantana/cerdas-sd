@@ -20,6 +20,10 @@ import DigitalReportView from "@/components/DigitalReportView";
 import TeacherDashboard from "@/components/TeacherDashboard";
 import StarShopModal from "@/components/StarShopModal";
 import StudentAvatar from "@/components/StudentAvatar";
+import {
+  PageAmbientIllustrations,
+  useRotatingSceneIndex,
+} from "@/components/UniversalHeroIllustration";
 import { readSoundMuted, saveSoundMuted } from "@/lib/celebration-audio";
 import {
   DEFAULT_THEME_ID,
@@ -150,6 +154,7 @@ export default function HomePage() {
   const [confirmedOverrideScope, setConfirmedOverrideScope] = useState<string | null>(null);
   const [questionCount, setQuestionCount] = useState(5);
   const [sessionNumber, setSessionNumber] = useState(1);
+  const ambientSceneIndex = useRotatingSceneIndex(`${stage}-${sessionNumber}`);
 
   const syncedProfileKeyRef = useRef<string | null>(null);
 
@@ -884,7 +889,13 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col relative">
+      {/* Ilustrasi PNG transparan di seluruh area kosong halaman (sembunyi saat kuis, mode guru, & cetak) */}
+      <PageAmbientIllustrations
+        sceneIndex={ambientSceneIndex}
+        hidden={stage === "quiz" || stage === "teacher"}
+      />
+
       {/* Navbar Solid (tersembunyi otomatis saat mode cetak) */}
       <header className="no-print sticky top-0 z-30 theme-header border-b-2">
         <div className="max-w-5xl mx-auto px-3 sm:px-4 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2">
@@ -1001,7 +1012,7 @@ export default function HomePage() {
       </header>
 
       {/* Konten Utama */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5 sm:py-7">
+      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 py-5 sm:py-7">
         {errorMsg && (
           <div
             role="alert"
@@ -1014,6 +1025,7 @@ export default function HomePage() {
 
         {stage === "setup" && (
           <SetupScreen
+            sceneIndex={ambientSceneIndex}
             studentName={studentName}
             studentNameError={studentNameError}
             studentProfile={studentProfile}
@@ -1049,6 +1061,7 @@ export default function HomePage() {
 
         {stage === "material" && session && (
           <MaterialBriefCard
+            sceneIndex={ambientSceneIndex}
             syllabus={session.syllabus}
             material={session.material}
             adaptiveStrategyUsed={session.adaptiveStrategyUsed || undefined}

@@ -15,7 +15,10 @@ import {
   UserRound,
 } from "lucide-react";
 import StudentAvatar from "@/components/StudentAvatar";
-import UniversalHeroIllustration from "@/components/UniversalHeroIllustration";
+import {
+  EmptyGapIllustration,
+  FloatingBannerIllustration,
+} from "@/components/UniversalHeroIllustration";
 import {
   SUBJECT_CARD_THEMES,
   SubjectIconSvg,
@@ -32,6 +35,7 @@ import type { GradeLevel, SchoolTrack, SubjectName } from "@/types/agents";
 import type { StudentProfile } from "@/types/student";
 
 interface SetupScreenProps {
+  sceneIndex?: number;
   studentName: string;
   studentNameError?: string | null;
   studentProfile?: StudentProfile | null;
@@ -66,6 +70,7 @@ const GRADES: { value: GradeLevel; phase: string }[] = [
 ];
 
 export default function SetupScreen({
+  sceneIndex = 0,
   studentName,
   studentNameError,
   studentProfile,
@@ -184,37 +189,36 @@ export default function SetupScreen({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <section className="rounded-2xl theme-hero border-2 p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-3 flex-1 min-w-0">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
-              Latihan Ulangan SD &amp; MI Kelas 1 sampai 6
-            </h1>
-            <p className="text-sm sm:text-base text-slate-800 max-w-2xl">
-              Mendukung Kurikulum Merdeka SD Negeri (termasuk PJOK, 4 cabang Kesenian, dan 6 agama
-              resmi) serta Madrasah Ibtidaiyah (Al-Qur&apos;an Hadis, Akidah Akhlak, Fikih, SKI,
-              Bahasa Arab) secara terpisah dan terarah.
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <span className="inline-flex items-center px-3 py-1 rounded-lg bg-white border border-sky-300 text-xs font-extrabold text-emerald-900">
-                {schoolTrack === "MI" ? "Jalur MI" : "Jalur SD"} · Kelas {grade}
-              </span>
-              <span className="inline-flex items-center px-3 py-1 rounded-lg bg-white border border-sky-300 text-xs font-bold text-slate-800">
-                {grade <= 2
-                  ? "Fase A: Visual & Konkret"
-                  : grade <= 4
-                    ? "Fase B: Pemahaman Konsep"
-                    : "Fase C: Penalaran & Analitis"}
-              </span>
-            </div>
+      <section className="relative overflow-hidden rounded-2xl theme-hero border-2 p-4 sm:p-5">
+        <div className="relative z-10 space-y-2.5 max-w-2xl sm:pr-36 md:pr-44">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
+            Latihan Ulangan SD &amp; MI Kelas 1 sampai 6
+          </h1>
+          <p className="text-sm sm:text-base text-slate-800">
+            Mendukung Kurikulum Merdeka SD Negeri (termasuk PJOK, 4 cabang Kesenian, dan 6 agama
+            resmi) serta Madrasah Ibtidaiyah (Al-Qur&apos;an Hadis, Akidah Akhlak, Fikih, SKI,
+            Bahasa Arab) secara terpisah dan terarah.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <span className="inline-flex items-center px-3 py-1 rounded-lg bg-white border border-sky-300 text-xs font-extrabold text-emerald-900">
+              {schoolTrack === "MI" ? "Jalur MI" : "Jalur SD"} · Kelas {grade}
+            </span>
+            <span className="inline-flex items-center px-3 py-1 rounded-lg bg-white border border-sky-300 text-xs font-bold text-slate-800">
+              {grade <= 2
+                ? "Fase A: Visual & Konkret"
+                : grade <= 4
+                  ? "Fase B: Pemahaman Konsep"
+                  : "Fase C: Penalaran & Analitis"}
+            </span>
           </div>
-
-          <UniversalHeroIllustration pageKey="setup-home" priority />
         </div>
+
+        <FloatingBannerIllustration sceneIndex={sceneIndex} priority />
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <section className="lg:col-span-5 card-soft p-5 space-y-5">
+        <div className="lg:col-span-5 flex flex-col gap-4">
+        <section className="card-soft p-5 space-y-5">
           {/* Identitas Siswa Tanpa Login Email */}
           <div className="space-y-2 pb-4 border-b border-slate-200">
             <div className="flex items-center justify-between gap-2">
@@ -427,6 +431,10 @@ export default function SetupScreen({
             </div>
           </div>
         </section>
+
+        {/* Ilustrasi PNG transparan mengisi area kosong di bawah kolom kiri pada desktop */}
+        <EmptyGapIllustration sceneIndex={sceneIndex} />
+        </div>
 
         <section className="lg:col-span-7 card-soft p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">

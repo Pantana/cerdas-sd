@@ -8,10 +8,11 @@ import {
   RefreshCw,
 } from "lucide-react";
 import BidiText from "@/components/BidiText";
-import UniversalHeroIllustration from "@/components/UniversalHeroIllustration";
+import { FloatingBannerIllustration } from "@/components/UniversalHeroIllustration";
 import type { MaterialOutput, SyllabusOutput } from "@/types/agents";
 
 interface MaterialBriefCardProps {
+  sceneIndex?: number;
   syllabus: SyllabusOutput;
   material: MaterialOutput;
   adaptiveStrategyUsed?: string;
@@ -34,6 +35,7 @@ const MODE_LABEL: Record<MaterialOutput["pedagogicalMode"], string> = {
 };
 
 export default function MaterialBriefCard({
+  sceneIndex = 0,
   syllabus,
   material,
   adaptiveStrategyUsed,
@@ -49,9 +51,9 @@ export default function MaterialBriefCard({
 }: MaterialBriefCardProps) {
   return (
     <div className="space-y-5">
-      {/* Header Materi + Ilustrasi Universal (berganti otomatis tiap halaman/sesi) */}
-      <section className="card-soft p-5 sm:p-6 theme-hero border-2 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+      {/* Header Materi + Ilustrasi PNG Transparan di area kanan kosong (tanpa menambah tinggi halaman) */}
+      <section className="relative overflow-hidden card-soft p-5 sm:p-6 theme-hero border-2 space-y-3.5">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-800 text-white">
               <BookOpenCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -72,24 +74,19 @@ export default function MaterialBriefCard({
           )}
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-2.5 flex-1 min-w-0">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
-              <BidiText text={material.title} />
-            </h1>
-            <p className="text-sm sm:text-base text-slate-800">
-              <BidiText text={material.introMessage} />
-            </p>
-          </div>
-
-          <UniversalHeroIllustration
-            pageKey={`material-${syllabus.schoolTrack}-${syllabus.grade}-${syllabus.subject}-${sessionNumber}`}
-            compact
-          />
+        <div className="relative z-10 space-y-2 max-w-2xl sm:pr-36 md:pr-44">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
+            <BidiText text={material.title} />
+          </h1>
+          <p className="text-sm sm:text-base text-slate-800">
+            <BidiText text={material.introMessage} />
+          </p>
         </div>
 
+        <FloatingBannerIllustration sceneIndex={sceneIndex} align="bottom" />
+
         {material.remedialSpotlight && (
-          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm">
+          <div className="relative z-10 flex items-start gap-2.5 p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm">
             <RefreshCw className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" aria-hidden="true" />
             <div>
               <div className="font-extrabold text-xs uppercase tracking-wide text-amber-900">
