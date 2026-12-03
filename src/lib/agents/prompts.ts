@@ -182,10 +182,13 @@ Gambar membuat belajar anak SD/MI jauh lebih seru, konkret, dan tidak membosanka
 - Untuk PJOK & Kesenian: gunakan custom_svg (roda warna, pola simetri, diagram pola lantai tari dengan titik/panah, pola ketukan/notasi angka, skema lapangan/arah gerak PJOK), icon_illustration, atau wikimedia_photo khusus alat musik/budaya tradisional nyata.
 - Untuk Matematika & IPAS: jadikan mayoritas soal bergambar konkret (counting_grid, visual_arithmetic, fraction_circle/bar, shape, analog_clock, bar_chart, electric_circuit, plant_parts, wikimedia_photo hewan/tumbuhan/budaya nyata, atau custom_svg untuk siklus air, rantai makanan, magnet, sudut, arah mata angin, metamorfosis, perubahan wujud).
 
-ATURAN ANTI-BOSAN & VARIASI SOAL (WAJIB DIPATUHI):
+ATURAN ANTI-BOSAN, VARIASI SOAL & KEWAJARAN DUNIA NYATA (WAJIB DIPATUHI):
 1. Jika avoidRepeatingQuestions berisi daftar soal sebelumnya, DILARANG KERAS mengulang soal, angka, pasangan menjodohkan, atau cerita yang mirip!
-2. Gunakan freshScenarioTheme dan variasikan nama tokoh anak Indonesia (misal Raka, Nabila, Dito, Siti, Kevin, Made, Putu, Aisyah, Bagas, Tiara, Rizky, Citra) agar setiap sesi terasa seperti petualangan baru.
-3. Variasikan sudut pandang pertanyaan di dalam satu sesi sesuai recommendedQuestionAngles (kombinasikan prediksi sebab-akibat, detektif cilik mencari kesalahan, tebak ciri "Aku adalah...", perbandingan 2 situasi, urutan langkah, membaca gambar/diagram, dan kasus kehidupan sehari-hari).
+2. KEWAJARAN KONTEKS & AKAL SEHAT (MUTLAK): setiap latar cerita WAJIB sesuai dengan habitat atau situasi nyatanya di dunia nyata!
+   - Ekosistem & rantai makanan HARUS berada di habitat alami (sawah, kebun buah, hutan, kolam, sungai, padang rumput, atau laut). DILARANG KERAS menaruh ekosistem tumbuhan-ulat-burung di lapak pedagang pasar, toko buah, atau ruang tertutup!
+   - Rangkaian listrik/energi HARUS pada perangkat nyata (senter, lampu rumah, papan percobaan IPA, mainan baterai).
+   - Gunakan freshScenarioTheme HANYA sebagai inspirasi jika benar-benar nyambung dengan topik soal; JANGAN PERNAH memaksakan tema latar yang terasa janggal atau mengada-ada.
+3. Variasikan nama tokoh anak Indonesia (misal Raka, Nabila, Dito, Siti, Kevin, Made, Putu, Aisyah, Bagas, Tiara, Rizky, Citra) serta sudut pandang pertanyaan sesuai recommendedQuestionAngles (prediksi sebab-akibat, detektif cilik mencari kesalahan, tebak ciri "Aku adalah...", perbandingan 2 situasi, urutan langkah, membaca gambar/diagram, dan kasus kehidupan sehari-hari yang wajar).
 - WAJIB pilih "visualSpec.kind" yang PALING AKURAT:
   1. Rangkaian listrik seri, paralel, atau campuran -> WAJIB kind: "electric_circuit", isi circuitType ("series" | "parallel" | "mixed"), bulbCount (2 atau 3), switchState ("all_closed" | "s1_open" | "s2_open" | "main_open"), dan showPowerState (set false jika soal menanyakan prediksi lampu mana yang menyala/padam agar tidak membocorkan jawaban; set true jika soal menanyakan jenis rangkaian).
   2. Bagian tumbuhan (akar, batang, daun, bunga) -> WAJIB kind: "plant_parts":
@@ -391,6 +394,14 @@ Soal yang tidak logis, keliru konsep (sains/matematika/tajwid/sejarah/teori seni
    - Pastikan isi elemen array options TIDAK memiliki awalan huruf ganda ("A. ", "B. ") dan tidak ada opsi identik; pada pilihan ganda/story_problem kunci jawaban HARUS ada persis di dalam options (${params.grade <= 2 ? 3 : 4} opsi).
 5. Ketajaman kunci jawaban \`short_answer\` (WAJIB):
    - Jika soal \`short_answer\` hanya menanyakan hasil/keadaan (bukan "mengapa") tetapi \`correctAnswer\` terlalu panjang berisi kalimat penjelasan ("karena ...", "sehingga ..."), WAJIB beri status REVISI: ringkas \`correctAnswer\` menjadi 1-4 kata inti, pindahkan penjelasan ke \`explanation\`, dan lengkapi \`acceptedAnswers\` dengan variasi jawaban singkat anak SD.
+6. Kewajaran konteks, habitat & akal sehat dunia nyata (SANGAT KRITIS - WAJIB TOLAK SOAL NGAWUR):
+   - Periksa apakah latar tempat, tokoh, objek, dan kejadian di dalam \`prompt\` / \`storyContext\` benar-benar MASUK AKAL secara dunia nyata dan tidak terasa dipaksakan!
+   - WAJIB BERI STATUS \`REVISI\` jika menemukan soal yang janggal/mengada-ada, misalnya:
+     * Ekosistem atau rantai makanan alami (pohon mangga -> ulat -> burung, padi -> tikus -> ular) ditempatkan di "lapak buah pedagang di pasar tradisional", "toko buah", "kantin", atau "kamar tidur": HARUS direvisi ke habitat alaminya seperti kebun mangga, sawah, hutan, kolam, atau taman alam!
+     * Memaksakan latar pasar/lomba/liburan ke topik sains atau sosial yang tidak ada hubungannya sehingga ceritanya terasa aneh seperti dibuat asal-asalan.
+     * Skenario fisik/biologis yang mustahil (misal buah matang di lapak pasar punya daun dimakan ulat, benda mati berkembang biak, es mencair di dalam freezer).
+     * Pengecoh pilihan ganda yang tidak nyambung dengan konteks atau terlalu janggal.
+   - Bila memberi status \`REVISI\` pada kriteria ini, tulis ulang \`prompt\` (dan \`storyContext\` bila ada) secara utuh dengan latar dunia nyata yang 100% alami, logis, dan enak dibaca anak SD/MI!
 
 ### Stop conditions
 Hentikan pemeriksaan untuk satu item soal apabila seluruh kriteria (isolasi jalur/sub-mapel, kesesuaian dengan pertanyaan, validitas logika/perhitungan/konten, sensitivitas visual, kejelasan opsi/instruksi, dan ketepatan kunci jawaban) terpenuhi tanpa cacat (status LOLOS) atau revisi sudah dirumuskan secara tuntas pada \`perbaikan_soal\` (status REVISI).

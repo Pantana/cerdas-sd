@@ -29,6 +29,32 @@ const ACTIVE_STUDENT_KEY = "cerdassd_active_student_v1";
 const LOCAL_STUDENTS_KEY = "cerdassd_students_v1";
 const LOCAL_ATTEMPTS_KEY = "cerdassd_attempts_v1";
 const LOCAL_BADGES_KEY = "cerdassd_badges_v1";
+const STORAGE_MODE_KEY = "cerdassd_storage_mode_v1";
+
+export type StorageMode = "local" | "supabase";
+
+export function readStorageMode(): StorageMode {
+  if (typeof window === "undefined") return "local";
+  try {
+    const val = window.localStorage.getItem(STORAGE_MODE_KEY);
+    return val === "supabase" ? "supabase" : "local";
+  } catch {
+    return "local";
+  }
+}
+
+export function saveStorageMode(mode: StorageMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_MODE_KEY, mode);
+  } catch {
+    // Abaikan jika storage penuh
+  }
+}
+
+export function isCloudSyncEnabled(): boolean {
+  return readStorageMode() === "supabase";
+}
 
 export interface ActiveStudentSession {
   student_key: string;
@@ -366,6 +392,7 @@ export async function lookupStudentProfile(
   if (cleanKey.length < 2) return null;
 
   const local = getLocalStudentProfile(cleanKey);
+  if (!isCloudSyncEnabled()) return local;
 
   try {
     if (typeof window !== "undefined") {
@@ -618,32 +645,34 @@ export async function upsertStudentProfile(params: {
     grade: params.grade,
   });
 
-  // Sinkronkan ke Supabase lewat server API (/api/student/sync) agar kebal terhadap env NEXT_PUBLIC_ & CORS
-  try {
-    if (typeof window !== "undefined") {
-      const res = await fetch("/api/student/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "upsert_profile", profile }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          syncedToSupabase?: boolean;
-          profile?: StudentProfile;
-        };
-        if (data.profile) {
-          const merged = mapRemoteStudentRow(
-            data.profile as unknown as Record<string, unknown>,
-            profile
-          );
-          localMap[student_key] = merged;
-          writeLocalStudents(localMap);
-          return merged;
+  // Sinkronkan ke Supabase hanya bila Mode Penyimpanan Guru diatur ke "supabase"
+  if (isCloudSyncEnabled()) {
+    try {
+      if (typeof window !== "undefined") {
+        const res = await fetch("/api/student/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "upsert_profile", profile }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            syncedToSupabase?: boolean;
+            profile?: StudentProfile;
+          };
+          if (data.profile) {
+            const merged = mapRemoteStudentRow(
+              data.profile as unknown as Record<string, unknown>,
+              profile
+            );
+            localMap[student_key] = merged;
+            writeLocalStudents(localMap);
+            return merged;
+          }
         }
       }
+    } catch {
+      // Fallback lokal aman
     }
-  } catch {
-    // Fallback lokal aman
   }
 
   return profile;
@@ -737,20 +766,22 @@ export async function purchaseOrEquipStarShopItem(params: {
   writeLocalStudents(localMap);
 
   let syncedToSupabase = false;
-  try {
-    if (typeof window !== "undefined") {
-      const res = await fetch("/api/student/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "upsert_profile", profile: nextProfile }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { syncedToSupabase?: boolean };
-        syncedToSupabase = Boolean(data.syncedToSupabase);
+  if (isCloudSyncEnabled()) {
+    try {
+      if (typeof window !== "undefined") {
+        const res = await fetch("/api/student/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "upsert_profile", profile: nextProfile }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { syncedToSupabase?: boolean };
+          syncedToSupabase = Boolean(data.syncedToSupabase);
+        }
       }
+    } catch {
+      // Tetap sukses 100% di localStorage
     }
-  } catch {
-    // Tetap sukses 100% di localStorage
   }
 
   return {
@@ -955,22 +986,24 @@ export async function recordQuizAttempt(params: {
   localBadgesMap[student_key] = mergedBadges;
   writeLocalBadges(localBadgesMap);
 
-  // Sinkronkan ke Supabase lewat server API (/api/student/sync) agar selalu berjalan di Vercel & HP Android
-  try {
-    if (typeof window !== "undefined") {
-      await fetch("/api/student/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "record_attempt",
-          profile: updatedProfile,
-          attempt,
-          newlyEarnedBadges,
-        }),
-      });
+  // Sinkronkan ke Supabase hanya bila Mode Penyimpanan Guru diatur ke "supabase"
+  if (isCloudSyncEnabled()) {
+    try {
+      if (typeof window !== "undefined") {
+        await fetch("/api/student/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "record_attempt",
+            profile: updatedProfile,
+            attempt,
+            newlyEarnedBadges,
+          }),
+        });
+      }
+    } catch {
+      // Tetap sukses 100% secara lokal bila offline / Supabase belum dikonfigurasi
     }
-  } catch {
-    // Tetap sukses 100% secara lokal bila offline / Supabase belum dikonfigurasi
   }
 
   return {
@@ -982,38 +1015,41 @@ export async function recordQuizAttempt(params: {
 }
 
 // ============================================================================
-// FETCH DATA UNTUK RAPOR DIGITAL & DASHBOARD GURU (Local + Server Supabase Merge)
+// FETCH DATA UNTUK RAPOR DIGITAL & DASHBOARD GURU (Local atau Local + Supabase)
 // ============================================================================
-export async function fetchAllStudents(): Promise<StudentProfile[]> {
+export async function fetchAllStudents(forceMode?: StorageMode): Promise<StudentProfile[]> {
+  const mode = forceMode ?? readStorageMode();
   const merged = new Map<string, StudentProfile>();
   for (const s of Object.values(readLocalStudents())) {
     merged.set(s.student_key, s);
   }
 
-  try {
-    if (typeof window !== "undefined") {
-      const res = await fetch("/api/student/sync?resource=students", {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const payload = (await res.json()) as { students?: StudentProfile[] };
-        if (Array.isArray(payload.students)) {
-          for (const row of payload.students) {
-            const key = String(row.student_key);
-            const local = merged.get(key);
-            const remote = mapRemoteStudentRow(
-              row as unknown as Record<string, unknown>,
-              local
-            );
-            if (!local || remote.updated_at >= local.updated_at) {
-              merged.set(key, remote);
+  if (mode === "supabase") {
+    try {
+      if (typeof window !== "undefined") {
+        const res = await fetch("/api/student/sync?resource=students", {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as { students?: StudentProfile[] };
+          if (Array.isArray(payload.students)) {
+            for (const row of payload.students) {
+              const key = String(row.student_key);
+              const local = merged.get(key);
+              const remote = mapRemoteStudentRow(
+                row as unknown as Record<string, unknown>,
+                local
+              );
+              if (!local || remote.updated_at >= local.updated_at) {
+                merged.set(key, remote);
+              }
             }
           }
         }
       }
+    } catch {
+      // Fallback lokal
     }
-  } catch {
-    // Fallback lokal
   }
 
   return Array.from(merged.values()).sort((a, b) =>
@@ -1021,28 +1057,31 @@ export async function fetchAllStudents(): Promise<StudentProfile[]> {
   );
 }
 
-export async function fetchAllAttempts(): Promise<QuizAttemptRecord[]> {
+export async function fetchAllAttempts(forceMode?: StorageMode): Promise<QuizAttemptRecord[]> {
+  const mode = forceMode ?? readStorageMode();
   const merged = new Map<string, QuizAttemptRecord>();
   for (const a of readLocalAttempts()) {
     merged.set(a.id, a);
   }
 
-  try {
-    if (typeof window !== "undefined") {
-      const res = await fetch("/api/student/sync?resource=attempts", {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const payload = (await res.json()) as { attempts?: QuizAttemptRecord[] };
-        if (Array.isArray(payload.attempts)) {
-          for (const row of payload.attempts) {
-            merged.set(String(row.id), row);
+  if (mode === "supabase") {
+    try {
+      if (typeof window !== "undefined") {
+        const res = await fetch("/api/student/sync?resource=attempts", {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as { attempts?: QuizAttemptRecord[] };
+          if (Array.isArray(payload.attempts)) {
+            for (const row of payload.attempts) {
+              merged.set(String(row.id), row);
+            }
           }
         }
       }
+    } catch {
+      // Fallback lokal
     }
-  } catch {
-    // Fallback lokal
   }
 
   return Array.from(merged.values()).sort(
@@ -1051,8 +1090,10 @@ export async function fetchAllAttempts(): Promise<QuizAttemptRecord[]> {
 }
 
 export async function fetchBadgesForStudent(
-  studentKey: string
+  studentKey: string,
+  forceMode?: StorageMode
 ): Promise<StudentBadgeRecord[]> {
+  const mode = forceMode ?? readStorageMode();
   const cleanKey = toStudentKey(studentKey);
   const merged = new Map<string, StudentBadgeRecord>();
 
@@ -1060,23 +1101,25 @@ export async function fetchBadgesForStudent(
     merged.set(b.badge_code, b);
   }
 
-  try {
-    if (typeof window !== "undefined") {
-      const res = await fetch(
-        `/api/student/sync?resource=badges&key=${encodeURIComponent(cleanKey)}`,
-        { cache: "no-store" }
-      );
-      if (res.ok) {
-        const payload = (await res.json()) as { badges?: StudentBadgeRecord[] };
-        if (Array.isArray(payload.badges)) {
-          for (const row of payload.badges) {
-            merged.set(String(row.badge_code), row);
+  if (mode === "supabase") {
+    try {
+      if (typeof window !== "undefined") {
+        const res = await fetch(
+          `/api/student/sync?resource=badges&key=${encodeURIComponent(cleanKey)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const payload = (await res.json()) as { badges?: StudentBadgeRecord[] };
+          if (Array.isArray(payload.badges)) {
+            for (const row of payload.badges) {
+              merged.set(String(row.badge_code), row);
+            }
           }
         }
       }
+    } catch {
+      // Fallback lokal
     }
-  } catch {
-    // Fallback lokal
   }
 
   return Array.from(merged.values()).sort(

@@ -30,9 +30,12 @@ import {
   deleteStudentRecords,
   fetchAllAttempts,
   fetchAllStudents,
+  readStorageMode,
   resetAllReportData,
+  saveStorageMode,
   syncAllLocalDataToSupabase,
   updateStudentClass,
+  type StorageMode,
 } from "@/lib/student-store";
 import { isSupabaseBrowserConfigured } from "@/lib/supabase";
 import {
@@ -122,28 +125,31 @@ export default function TeacherDashboard({
   } | null>(null);
   const [savingSvg, setSavingSvg] = useState(false);
 
-  const [supabaseEnabled, setSupabaseEnabled] = useState(
+  const [supabaseAvailable, setSupabaseAvailable] = useState(
     isSupabaseBrowserConfigured()
   );
+  const [storageMode, setStorageMode] = useState<StorageMode>("local");
 
-  // Pulihkan sesi PIN guru di tab aktif & cek status Supabase server
+  // Pulihkan sesi PIN guru di tab aktif, mode penyimpanan, & cek status Supabase server
   useEffect(() => {
     if (typeof window === "undefined") return;
     const saved = window.sessionStorage.getItem(SESSION_PIN_KEY);
     if (saved) {
       setAuthorizedPin(saved);
     }
+    setStorageMode(readStorageMode());
     void checkServerSupabaseStatus().then((serverReady) => {
-      if (serverReady) setSupabaseEnabled(true);
+      if (serverReady) setSupabaseAvailable(true);
     });
   }, []);
 
-  const refreshAllData = useCallback(async () => {
+  const refreshAllData = useCallback(async (overrideMode?: StorageMode) => {
+    const activeMode = overrideMode ?? readStorageMode();
     setLoadingData(true);
     try {
       const [stList, attList, svgList] = await Promise.all([
-        fetchAllStudents(),
-        fetchAllAttempts(),
+        fetchAllStudents(activeMode),
+        fetchAllAttempts(activeMode),
         listSvgIllustrations(),
       ]);
       setStudents(stList);
@@ -306,7 +312,7 @@ export default function TeacherDashboard({
     try {
       const res = await syncAllLocalDataToSupabase();
       if (res.supabaseConfigured) {
-        setSupabaseEnabled(true);
+        setSupabaseAvailable(true);
       }
       if (!showBanner) return;
 
@@ -320,7 +326,7 @@ export default function TeacherDashboard({
           type: "ok",
           text:
             res.syncedStudents === 0 && res.syncedAttempts === 0
-              ? "Supabase aktif. Belum ada data lokal baru yang perlu diunggah."
+              ? "Mode Supabase aktif. Belum ada data lokal baru yang perlu diunggah."
               : `Berhasil menyinkronkan ${res.syncedStudents} profil siswa, ${res.syncedAttempts} riwayat nilai, dan ${res.syncedBadges} lencana ke Supabase.`,
         });
       } else {
@@ -334,9 +340,44 @@ export default function TeacherDashboard({
     }
   }, []);
 
+  const handleToggleStorageMode = async () => {
+    const nextMode: StorageMode = storageMode === "supabase" ? "local" : "supabase";
+    if (nextMode === "supabase" && !supabaseAvailable) {
+      const serverReady = await checkServerSupabaseStatus();
+      setSupabaseAvailable(serverReady);
+      if (!serverReady) {
+        setDataStatusMsg({
+          type: "warn",
+          text: "Supabase belum terkonfigurasi di server. Tetap menggunakan Mode Lokal (Browser).",
+        });
+        return;
+      }
+    }
+
+    saveStorageMode(nextMode);
+    setStorageMode(nextMode);
+
+    if (nextMode === "supabase") {
+      await handleSyncLocalToSupabase(true);
+      await refreshAllData("supabase");
+    } else {
+      setDataStatusMsg({
+        type: "ok",
+        text: "Mode Penyimpanan dipindahkan ke Lokal (Browser). Aplikasi tidak mengakses database Supabase sampai Anda mengaktifkannya kembali.",
+      });
+      await refreshAllData("local");
+    }
+  };
+
   useEffect(() => {
     if (authorizedPin) {
-      void handleSyncLocalToSupabase(false).then(() => refreshAllData());
+      const activeMode = readStorageMode();
+      setStorageMode(activeMode);
+      if (activeMode === "supabase") {
+        void handleSyncLocalToSupabase(false).then(() => refreshAllData("supabase"));
+      } else {
+        void refreshAllData("local");
+      }
     }
   }, [authorizedPin, handleSyncLocalToSupabase, refreshAllData]);
 
@@ -593,20 +634,45 @@ export default function TeacherDashboard({
               <h1 className="font-display text-2xl font-bold">Dashboard Mode Guru</h1>
               <span
                 className={`text-xs font-extrabold px-2.5 py-0.5 rounded-md ${
-                  supabaseEnabled
+                  storageMode === "supabase"
                     ? "bg-emerald-700 text-white"
                     : "bg-amber-300 text-slate-950"
                 }`}
               >
-                {supabaseEnabled ? "Supabase Aktif" : "Mode Lokal (localStorage)"}
+                {storageMode === "supabase"
+                  ? "Aktif: Supabase (Cloud)"
+                  : "Aktif: Lokal (Browser)"}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-200 mt-1">
-              Rekap nilai siswa tanpa login email, cetak Rapor Digital, dan kelola Bank Ilustrasi
-              SVG.
+              Akses database Supabase dikendalikan penuh oleh Guru melalui switch di bawah.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* Switch Lokal <-> Supabase khusus Guru */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={storageMode === "supabase"}
+              disabled={syncingToCloud || loadingData}
+              onClick={() => void handleToggleStorageMode()}
+              className={`min-h-[44px] inline-flex items-center gap-2.5 px-3.5 rounded-xl border-2 text-xs font-extrabold transition-colors ${
+                storageMode === "supabase"
+                  ? "bg-emerald-800 hover:bg-emerald-700 border-emerald-400 text-white"
+                  : "bg-slate-800 hover:bg-slate-700 border-amber-400 text-amber-200"
+              }`}
+            >
+              <span>{storageMode === "supabase" ? "Supabase" : "Lokal"}</span>
+              <span
+                aria-hidden="true"
+                className={`w-10 h-5 rounded-full p-0.5 flex items-center transition-colors ${
+                  storageMode === "supabase" ? "bg-emerald-400 justify-end" : "bg-slate-600 justify-start"
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-white" />
+              </span>
+            </button>
+
             {isClassLocked && onUnlockClass && (
               <button
                 type="button"
@@ -617,18 +683,22 @@ export default function TeacherDashboard({
                 Buka Kunci Kelas
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => void handleSyncLocalToSupabase(true).then(() => refreshAllData())}
-              disabled={syncingToCloud || loadingData}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-sky-700 hover:bg-sky-600 border border-sky-400 text-xs font-extrabold text-white"
-            >
-              <CloudUpload
-                className={`w-4 h-4 ${syncingToCloud ? "animate-pulse" : ""}`}
-                aria-hidden="true"
-              />
-              {syncingToCloud ? "Menyinkronkan..." : "Sinkronkan ke Supabase"}
-            </button>
+            {storageMode === "supabase" && (
+              <button
+                type="button"
+                onClick={() =>
+                  void handleSyncLocalToSupabase(true).then(() => refreshAllData("supabase"))
+                }
+                disabled={syncingToCloud || loadingData}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-sky-700 hover:bg-sky-600 border border-sky-400 text-xs font-extrabold text-white"
+              >
+                <CloudUpload
+                  className={`w-4 h-4 ${syncingToCloud ? "animate-pulse" : ""}`}
+                  aria-hidden="true"
+                />
+                {syncingToCloud ? "Menyinkronkan..." : "Sinkronkan Sekarang"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void refreshAllData()}

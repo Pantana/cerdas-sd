@@ -37,6 +37,7 @@ import {
   clearActiveStudent,
   getLocalStudentBadges,
   getLocalStudentProfile,
+  isCloudSyncEnabled,
   lookupStudentProfile,
   normalizeDisplayName,
   readActiveStudent,
@@ -224,8 +225,10 @@ export default function HomePage() {
       setSubject(resolved.subject);
     }
 
-    // Otomatis unggah data siswa & nilai yang sempat tersimpan di localStorage ke Supabase saat aplikasi dibuka
-    void syncAllLocalDataToSupabase();
+    // Sinkronisasi otomatis ke Supabase hanya aktif jika Guru menyalakan mode Supabase di Dashboard Guru
+    if (isCloudSyncEnabled()) {
+      void syncAllLocalDataToSupabase();
+    }
   }, []);
 
   // Deteksi profil siswa terdaftar dari Supabase saat mengetik nama (debounced) agar kelas otomatis cocok

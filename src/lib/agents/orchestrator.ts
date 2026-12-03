@@ -277,22 +277,64 @@ function normalizeSingleQuestion(q: GeneratedQuestion, grade: GradeLevel): Gener
 }
 
 // ============================================================================
-// AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4 + ROTASI VARIASI)
+// AGENT 3: QUESTION GENERATOR (MENERIMA FEEDBACK AGENT 4 + ROTASI VARIASI ALAMI)
 // ============================================================================
-const FRESH_SCENARIO_THEMES = [
-  "Petualangan di Pasar Tradisional & Jajanan Nusantara",
-  "Kegiatan Seru di Kebun Sekolah & Panen Sayur",
-  "Eksperimen Cilik di Rumah & Lingkungan Sekitar",
-  "Kunjungan Edukatif ke Museum & Kebun Binatang",
-  "Persiapan Lomba Hari Kemerdekaan di Sekolah",
-  "Aktivitas di Perpustakaan & Klub Sains Cilik",
-  "Liburan Naik Kereta Api & Mengenal Daerah Indonesia",
-  "Membuat Kue & Resep Masakan Bersama Keluarga",
-  "Kerja Bakti & Gotong Royong di Lingkungan RT",
-  "Pekan Olahraga & Pentas Seni Sekolah",
-  "Berkebun & Merawat Hewan Peliharaan di Rumah",
-  "Piknik Ceria di Taman Kota & Pantai",
-];
+function getSubjectScenarioThemes(subject: SubjectName): string[] {
+  if (subject === "IPAS") {
+    return [
+      "Pengamatan Ekosistem Sawah & Perairan Desa",
+      "Eksplorasi Kebun Buah & Pekarangan Sekolah",
+      "Percobaan Sains Sederhana di Rumah & Kelas",
+      "Pengamatan Hutan Kecil, Taman Kota, & Kolam Ikan",
+      "Pengamatan Pesisir Pantai, Cuaca, & Alam Sekitar",
+      "Kunjungan Edukatif ke Kebun Raya & Cagar Alam",
+    ];
+  }
+  if (subject === "Matematika") {
+    return [
+      "Belanja Hemat di Koperasi & Kantin Sekolah",
+      "Menghitung Buah & Jajanan di Pasar Tradisional",
+      "Membuat Kue & Mengukur Bahan di Dapur Keluarga",
+      "Jadwal Perjalanan Kereta Api & Liburan Sekolah",
+      "Panen Sayur & Buah di Kebun Kakek",
+      "Persiapan Lomba & Menghias Kelas",
+    ];
+  }
+  if (subject === "PJOK") {
+    return [
+      "Latihan Pemanasan & Lari di Lapangan Sekolah",
+      "Senam Pagi & Kebugaran Jasmani Bersama",
+      "Permainan Bola & Olahraga Tradisional di Halaman",
+      "Pekan Olahraga Sekolah & Sportivitas Tim",
+    ];
+  }
+  if (
+    subject === "Seni Rupa" ||
+    subject === "Seni Musik" ||
+    subject === "Seni Tari" ||
+    subject === "Seni Teater"
+  ) {
+    return [
+      "Persiapan Pentas Seni & Pameran Karya Sekolah",
+      "Latihan di Sanggar Seni & Ruang Kelas Kreatif",
+      "Festival Budaya Nusantara di Lingkungan Sekolah",
+    ];
+  }
+  if (RELIGION_TEXT_HEAVY_SUBJECTS.has(subject) || subject === "Bahasa Arab") {
+    return [
+      "Kegiatan Belajar & Ibadah Sehari-hari di Rumah dan Sekolah",
+      "Kebiasaan Santun Bersama Keluarga, Guru, dan Teman",
+      "Diskusi Kelompok & Belajar di Ruang Kelas / Perpustakaan",
+    ];
+  }
+  return [
+    "Kegiatan Belajar di Kelas & Perpustakaan Sekolah",
+    "Kerja Bakti & Gotong Royong di Lingkungan RT",
+    "Liburan Keluarga & Mengenal Budaya Nusantara",
+    "Persiapan Lomba Hari Kemerdekaan di Sekolah",
+    "Klub Baca & Persahabatan di Sekolah",
+  ];
+}
 
 const QUESTION_ANGLE_SETS = [
   [
@@ -386,9 +428,10 @@ export async function runAgent3Questions(params: {
   const seed = Number.isFinite(variationSeed)
     ? Math.abs(Math.floor(variationSeed!))
     : Date.now();
-  const themeIndex = (seed + sessionNumber * 7) % FRESH_SCENARIO_THEMES.length;
+  const subjectThemes = getSubjectScenarioThemes(subject);
+  const themeIndex = (seed + sessionNumber * 7) % subjectThemes.length;
   const angleIndex = (seed + sessionNumber) % QUESTION_ANGLE_SETS.length;
-  const freshScenarioTheme = FRESH_SCENARIO_THEMES[themeIndex];
+  const freshScenarioTheme = subjectThemes[themeIndex];
   const recommendedAngles = QUESTION_ANGLE_SETS[angleIndex];
   const targetVisualCount = computeTargetVisualCount(subject, grade, clampedCount);
   const avoidList = recentQuestionPrompts
@@ -420,15 +463,17 @@ export async function runAgent3Questions(params: {
     : "";
 
   const visualQuotaNote = ` WAJIB: buat sekitar ${targetVisualCount} dari ${clampedCount} soal memiliki needsVisual = true dengan visualSpec yang akurat dan menyenangkan agar anak tidak bosan.`;
+  const sanityNote =
+    " WAJIB AKAL SEHAT DUNIA NYATA: setiap latar cerita harus 100% alami sesuai habitat/konteks aslinya (contoh: rantai makanan/ekosistem HARUS di sawah, kebun, hutan, kolam, atau laut; DILARANG menaruh ekosistem alami di lapak pasar atau toko buah!). Pakai freshScenarioTheme hanya bila benar-benar nyambung dengan topiknya.";
   const antiRepeatNote =
     avoidList.length > 0
-      ? ` WAJIB ANTI-PENGULANGAN: sudah ada ${avoidList.length} soal sebelumnya di avoidRepeatingQuestions; buat angka, nama tokoh, skenario, pasangan menjodohkan, dan sudut pandang yang BENAR-BENAR BARU bertema "${freshScenarioTheme}".`
-      : ` Gunakan variasi sudut pandang segar bertema "${freshScenarioTheme}" dan nama tokoh anak Indonesia yang beragam.`;
+      ? ` WAJIB ANTI-PENGULANGAN: sudah ada ${avoidList.length} soal sebelumnya di avoidRepeatingQuestions; buat angka, nama tokoh, skenario, pasangan menjodohkan, dan sudut pandang yang BENAR-BENAR BARU (inspirasi latar: "${freshScenarioTheme}").`
+      : ` Gunakan variasi sudut pandang segar (inspirasi latar alami: "${freshScenarioTheme}") dan nama tokoh anak Indonesia yang beragam.`;
 
   const formatInstruction =
     grade === 1
-      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 ${schoolTrack} (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Gunakan banyak gambar konkret (visual_arithmetic, counting_grid, shape, icon_illustration) agar anak senang belajar. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata sederhana).${visualQuotaNote}${antiRepeatNote}${arabicRuleNote}`
-      : `Buat tepat ${clampedCount} soal interaktif yang luwes, bervariasi, dan tidak monoton sesuai profil ${schoolTrack} Kelas ${grade}, aturan isolasi domain, dan feedback Agent 4 (kombinasikan 3-4 format alami serta ragam sudut pandang dari recommendedQuestionAngles). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.${visualQuotaNote}${antiRepeatNote}${arabicRuleNote}`;
+      ? `Buat tepat ${clampedCount} soal SANGAT SEDERHANA khusus anak Kelas 1 ${schoolTrack} (kalimat 5-8 kata, tanpa soal cerita panjang, opsi singkat 1-3 kata). Gunakan banyak gambar konkret (visual_arithmetic, counting_grid, shape, icon_illustration) agar anak senang belajar. Pilih 2-3 format paling ramah pemula (multiple_choice tepat 3 opsi, true_false, matching tepat 3 pasang singkat, atau short_answer angka/1 kata sederhana).${visualQuotaNote}${sanityNote}${antiRepeatNote}${arabicRuleNote}`
+      : `Buat tepat ${clampedCount} soal interaktif yang luwes, bervariasi, dan tidak monoton sesuai profil ${schoolTrack} Kelas ${grade}, aturan isolasi domain, dan feedback Agent 4 (kombinasikan 3-4 format alami serta ragam sudut pandang dari recommendedQuestionAngles). PASTIKAN semua soal multiple_choice dan story_problem memiliki array options berisi ${grade <= 2 ? 3 : 4} pilihan jawaban yang tidak kosong.${visualQuotaNote}${sanityNote}${antiRepeatNote}${arabicRuleNote}`;
 
   const rawBank = await runStructuredAgent<QuestionBankOutput>({
     systemInstruction: AGENT_3_QUESTION_PROMPT,

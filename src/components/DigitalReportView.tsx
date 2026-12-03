@@ -6,7 +6,6 @@ import {
   Award,
   BookOpen,
   CalendarDays,
-  CloudUpload,
   Flame,
   Printer,
   Star,
@@ -16,7 +15,6 @@ import {
 import BidiText from "@/components/BidiText";
 import StudentAvatar from "@/components/StudentAvatar";
 import { getTrackDisplayLabel } from "@/lib/curriculum-catalog";
-import { syncAllLocalDataToSupabase } from "@/lib/student-store";
 import type { GradeLevel, SubjectName } from "@/types/agents";
 import type {
   DigitalReportSummary,
@@ -71,37 +69,6 @@ export default function DigitalReportView({
     hasMixedGrades ? student.grade : "ALL"
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [syncingCloud, setSyncingCloud] = useState(false);
-  const [cloudSyncNotice, setCloudSyncNotice] = useState<{
-    type: "ok" | "err";
-    text: string;
-  } | null>(null);
-
-  const handleSyncToCloud = async () => {
-    setSyncingCloud(true);
-    setCloudSyncNotice(null);
-    try {
-      const res = await syncAllLocalDataToSupabase();
-      if (!res.supabaseConfigured) {
-        setCloudSyncNotice({
-          type: "err",
-          text: "Server belum mendeteksi konfigurasi Supabase. Cek variabel SUPABASE_URL di Vercel.",
-        });
-      } else if (res.syncedToSupabase) {
-        setCloudSyncNotice({
-          type: "ok",
-          text: `Data progres (${res.syncedStudents} profil, ${res.syncedAttempts} nilai) sudah aman tersimpan di Supabase.`,
-        });
-      } else {
-        setCloudSyncNotice({
-          type: "err",
-          text: `Gagal menyimpan ke Supabase: ${res.errors.join(" | ") || "Periksa koneksi/izin tabel."}`,
-        });
-      }
-    } finally {
-      setSyncingCloud(false);
-    }
-  };
 
   useEffect(() => {
     setGradeScope(otherGrades.length > 0 ? student.grade : "ALL");
@@ -208,15 +175,6 @@ export default function DigitalReportView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={syncingCloud}
-            onClick={() => void handleSyncToCloud()}
-            className="btn-touch inline-flex items-center gap-2 px-4 bg-sky-700 hover:bg-sky-800 text-white text-sm"
-          >
-            <CloudUpload className="w-4 h-4" aria-hidden="true" />
-            {syncingCloud ? "Menyimpan ke Cloud..." : "Simpan ke Cloud"}
-          </button>
-          <button
-            type="button"
             onClick={() => window.print()}
             className="btn-touch inline-flex items-center gap-2 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm"
           >
@@ -234,19 +192,6 @@ export default function DigitalReportView({
           )}
         </div>
       </div>
-
-      {cloudSyncNotice && (
-        <div
-          role="status"
-          className={`no-print p-3.5 rounded-xl border-2 text-xs sm:text-sm font-bold ${
-            cloudSyncNotice.type === "ok"
-              ? "bg-mintsoft border-emerald-500 text-emerald-950"
-              : "bg-rose-50 border-rose-400 text-rose-950"
-          }`}
-        >
-          {cloudSyncNotice.text}
-        </div>
-      )}
 
       {/* Filter Kelas bila ada riwayat dari kelas berbeda (misal anak salah pilih kelas) */}
       {hasMixedGrades && (
