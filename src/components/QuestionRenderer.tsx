@@ -11,15 +11,18 @@ import {
 } from "lucide-react";
 import BidiText from "@/components/BidiText";
 import SafeSvgIllustration from "@/components/SafeSvgIllustration";
+import { SUBJECT_CARD_THEMES } from "@/components/SubjectVisualAssets";
 import type {
   QuestionFormat,
   QuizQuestionWithVisual,
   StudentAnswerValue,
+  SubjectName,
 } from "@/types/agents";
 
 interface QuestionRendererProps {
   question: QuizQuestionWithVisual;
   questionIndex: number;
+  subject?: SubjectName;
   value: StudentAnswerValue | undefined;
   isLoadingVisuals?: boolean;
   onChange: (value: StudentAnswerValue) => void;
@@ -71,10 +74,14 @@ function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
 export default function QuestionRenderer({
   question,
   questionIndex,
+  subject,
   value,
   isLoadingVisuals = false,
   onChange,
 }: QuestionRendererProps) {
+  const subjectTheme = subject
+    ? SUBJECT_CARD_THEMES[subject] ?? SUBJECT_CARD_THEMES.Matematika
+    : null;
   const [showHint, setShowHint] = useState(false);
   const [activeLeftId, setActiveLeftId] = useState<string | null>(null);
   const [arrowLines, setArrowLines] = useState<ArrowLine[]>([]);
@@ -249,17 +256,27 @@ export default function QuestionRenderer({
   const matchedCount = Object.keys(matchingValue).length;
 
   return (
-    <div className="card-soft p-5 sm:p-6 space-y-5">
-      {/* Metadata Soal */}
+    <div
+      className={`card-soft p-3.5 sm:p-4 space-y-3 border-2 ${
+        subjectTheme ? subjectTheme.cardBorder : ""
+      }`}
+    >
+      {/* Metadata Soal Ringkas */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
-          <span className="inline-flex items-center justify-center h-7 px-3 rounded-lg bg-slate-900 text-white">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold">
+          <span className="inline-flex items-center justify-center h-7 px-2.5 rounded-lg bg-slate-900 text-white">
             Soal {questionIndex + 1}
           </span>
-          <span className="inline-flex items-center h-7 px-3 rounded-lg bg-skysoft text-sky-900 border border-sky-200">
+          <span
+            className={`inline-flex items-center h-7 px-2.5 rounded-lg border ${
+              subjectTheme
+                ? `${subjectTheme.cardBg} ${subjectTheme.accentText} ${subjectTheme.cardBorder}`
+                : "bg-skysoft text-sky-900 border-sky-200"
+            }`}
+          >
             {FORMAT_LABELS[resolvedFormat]}
           </span>
-          <span className="inline-flex items-center h-7 px-2.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 capitalize">
+          <span className="inline-flex items-center h-7 px-2 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 capitalize">
             {question.difficulty}
           </span>
         </div>
@@ -268,16 +285,16 @@ export default function QuestionRenderer({
           type="button"
           aria-expanded={showHint}
           onClick={() => setShowHint((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-sunny hover:bg-amber-200 text-slate-900 text-xs font-extrabold border-2 border-amber-700 transition-colors active:translate-y-0.5"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-sunny hover:bg-amber-200 text-slate-900 text-xs font-extrabold border-2 border-amber-700 transition-colors active:translate-y-0.5"
         >
           <HelpCircle className="w-4 h-4 text-amber-900" aria-hidden="true" />
-          {showHint ? "Tutup Petunjuk" : "Lihat Petunjuk"}
+          {showHint ? "Tutup Petunjuk" : "Petunjuk"}
         </button>
       </div>
 
       {/* Kotak Petunjuk */}
       {showHint && (
-        <div className="p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm font-semibold">
+        <div className="p-2.5 sm:p-3 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm font-semibold">
           <span className="font-extrabold text-amber-900">Petunjuk: </span>
           <BidiText text={question.hint} />
         </div>
@@ -297,9 +314,9 @@ export default function QuestionRenderer({
 
       {/* Kotak Narasi Khusus Soal Cerita */}
       {resolvedFormat === "story_problem" && question.storyContext && (
-        <div className="p-4 rounded-xl bg-sunny/70 border-2 border-amber-300 text-slate-900 space-y-1.5">
+        <div className="p-3 rounded-xl bg-sunny/70 border-2 border-amber-300 text-slate-900 space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-900">
-            <BookOpen className="w-4 h-4" aria-hidden="true" />
+            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
             Cerita Singkat
           </div>
           <p className="text-sm sm:text-base leading-relaxed font-semibold">
@@ -308,7 +325,7 @@ export default function QuestionRenderer({
         </div>
       )}
 
-      {/* Teks Pertanyaan Utama */}
+      {/* Teks Pertanyaan Utama (tetap penuh, lega, dan jelas dibaca) */}
       <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug">
         <BidiText text={question.prompt} />
       </h1>
@@ -317,7 +334,7 @@ export default function QuestionRenderer({
       {(resolvedFormat === "multiple_choice" ||
         resolvedFormat === "story_problem") &&
         hasOptions && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {question.options!.map((opt, idx) => {
               const selected = value === opt;
               return (
@@ -326,14 +343,14 @@ export default function QuestionRenderer({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onChange(opt)}
-                  className={`min-h-[56px] flex items-center gap-3 p-3.5 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
+                  className={`min-h-[48px] flex items-center gap-2.5 p-2.5 sm:p-3 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 ${
                     selected
                       ? "bg-sky-700 border-sky-800 text-white shadow-playful-sky"
                       : "bg-white border-slate-500 text-slate-900 hover:border-sky-700 hover:bg-skysoft/60"
                   }`}
                 >
                   <span
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center font-display font-bold text-sm shrink-0 ${
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center font-display font-bold text-sm shrink-0 ${
                       selected
                         ? "bg-white text-sky-900"
                         : "bg-slate-100 border border-slate-300 text-slate-900"
@@ -352,7 +369,7 @@ export default function QuestionRenderer({
 
       {/* FORMAT 2: TRUE / FALSE */}
       {resolvedFormat === "true_false" && (
-        <div className="grid grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-2 gap-3">
           {[
             {
               label: "Benar",
@@ -375,11 +392,11 @@ export default function QuestionRenderer({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onChange(choice.label)}
-                className={`min-h-[72px] flex flex-col sm:flex-row items-center justify-center gap-2 p-4 rounded-xl border-2 font-display text-lg font-bold transition-colors active:translate-y-0.5 ${
+                className={`min-h-[56px] flex flex-row items-center justify-center gap-2 p-3 rounded-xl border-2 font-display text-base sm:text-lg font-bold transition-colors active:translate-y-0.5 ${
                   selected ? choice.active : choice.idle
                 }`}
               >
-                <Icon className="w-6 h-6" aria-hidden="true" />
+                <Icon className="w-5 h-5" aria-hidden="true" />
                 {choice.label}
               </button>
             );
@@ -393,7 +410,7 @@ export default function QuestionRenderer({
           resolvedFormat === "story_problem") &&
           !hasOptions) ||
         (resolvedFormat === "matching" && !hasMatchingPairs)) && (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <label
             htmlFor={`short-${question.id}`}
             className="block text-xs font-extrabold uppercase tracking-wide text-slate-800"
@@ -407,15 +424,15 @@ export default function QuestionRenderer({
             value={typeof value === "string" ? value : ""}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Tulis jawabanmu..."
-            className="w-full min-h-[56px] px-4 rounded-xl border-2 border-emerald-600 bg-white text-lg font-bold text-slate-900 placeholder:text-slate-600 focus:border-emerald-800"
+            className="w-full min-h-[48px] px-3.5 rounded-xl border-2 border-emerald-600 bg-white text-base sm:text-lg font-bold text-slate-900 placeholder:text-slate-600 focus:border-emerald-800"
           />
         </div>
       )}
 
       {/* FORMAT 4: MATCHING DENGAN GARIS PANAH PENGHUBUNG */}
       {resolvedFormat === "matching" && hasMatchingPairs && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-skysoft border border-sky-200 px-3.5 py-2.5 rounded-xl">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-skysoft border border-sky-200 px-3 py-2 rounded-xl">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-sky-900">
               <Link2 className="w-4 h-4 shrink-0 text-sky-800" aria-hidden="true" />
               <span>
@@ -430,7 +447,7 @@ export default function QuestionRenderer({
                 className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border-2 border-slate-500 text-xs font-extrabold text-slate-900 active:translate-y-0.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                Reset Pasangan
+                Reset
               </button>
             )}
           </div>
@@ -482,7 +499,7 @@ export default function QuestionRenderer({
             )}
 
             {/* Kolom Kiri */}
-            <div className="space-y-3 min-w-0">
+            <div className="space-y-2 min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800 px-1">
                 Pilihan Kiri
               </div>
@@ -500,7 +517,7 @@ export default function QuestionRenderer({
                     aria-pressed={isActive}
                     aria-label={`${pair.left}${pairedRight ? `, dipasangkan dengan ${pairedRight}` : ""}`}
                     onClick={() => setActiveLeftId(pair.id)}
-                    className={`relative w-full min-h-[54px] p-2.5 sm:p-3 pr-4 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 flex items-center gap-2 min-w-0 ${
+                    className={`relative w-full min-h-[46px] p-2 sm:p-2.5 pr-4 rounded-xl border-2 text-left transition-colors active:translate-y-0.5 flex items-center gap-2 min-w-0 ${
                       isActive
                         ? "bg-sky-700 border-sky-900 text-white shadow-playful-sky"
                         : pairedRight
@@ -542,7 +559,7 @@ export default function QuestionRenderer({
             <div aria-hidden="true" />
 
             {/* Kolom Kanan */}
-            <div className="space-y-3 min-w-0">
+            <div className="space-y-2 min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800 px-1">
                 Pasangan Kanan
               </div>
@@ -567,7 +584,7 @@ export default function QuestionRenderer({
                     disabled={!activeLeftId}
                     aria-label={`${rightText}${isPaired ? `, terhubung dengan pilihan nomor ${pairedLeftIndex + 1}` : ""}`}
                     onClick={() => handleSelectRight(rightText)}
-                    className={`relative w-full min-h-[54px] p-2.5 sm:p-3 pl-4 rounded-xl border-2 text-left font-bold text-xs sm:text-sm leading-snug transition-colors active:translate-y-0.5 flex items-center justify-between gap-1.5 min-w-0 ${
+                    className={`relative w-full min-h-[46px] p-2 sm:p-2.5 pl-4 rounded-xl border-2 text-left font-bold text-xs sm:text-sm leading-snug transition-colors active:translate-y-0.5 flex items-center justify-between gap-1.5 min-w-0 ${
                       isPairedToActive
                         ? "bg-sky-50 border-sky-800 text-slate-900"
                         : isPaired && palette

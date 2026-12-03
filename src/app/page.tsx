@@ -896,9 +896,13 @@ export default function HomePage() {
         hidden={stage === "quiz" || stage === "teacher"}
       />
 
-      {/* Navbar Solid (tersembunyi otomatis saat mode cetak) */}
+      {/* Navbar Solid (tersembunyi otomatis saat mode cetak; lebih ringkas saat mengerjakan soal) */}
       <header className="no-print sticky top-0 z-30 theme-header border-b-2">
-        <div className="max-w-5xl mx-auto px-3 sm:px-4 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`max-w-5xl mx-auto px-3 sm:px-4 flex flex-wrap items-center justify-between gap-2 ${
+            stage === "quiz" ? "min-h-[52px] py-1" : "min-h-[64px] py-2"
+          }`}
+        >
           <button
             type="button"
             onClick={handleResetHome}
@@ -1012,7 +1016,11 @@ export default function HomePage() {
       </header>
 
       {/* Konten Utama */}
-      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 py-5 sm:py-7">
+      <main
+        className={`relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 ${
+          stage === "quiz" ? "py-2.5 sm:py-3.5" : "py-5 sm:py-7"
+        }`}
+      >
         {errorMsg && (
           <div
             role="alert"

@@ -67,13 +67,13 @@ export default function SafeSvgIllustration({
   if (!illustration && illustrationId) {
     if (bankSvg?.svg_code) {
       return (
-        <figure className="rounded-2xl bg-slate-50 border-2 border-slate-300 p-3 sm:p-4 space-y-2 print:border-slate-400 print:bg-white">
+        <figure className="rounded-xl bg-slate-50 border-2 border-slate-300 p-2 sm:p-2.5 space-y-1 print:border-slate-400 print:bg-white">
           <div
             aria-label={bankSvg.title}
-            className="w-full max-w-[380px] mx-auto overflow-hidden rounded-xl"
+            className="w-full max-w-[340px] mx-auto overflow-hidden rounded-lg [&>svg]:max-h-[175px] sm:[&>svg]:max-h-[195px] [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:mx-auto [&>svg]:block"
             dangerouslySetInnerHTML={{ __html: bankSvg.svg_code }}
           />
-          <figcaption className="text-center text-xs sm:text-sm font-semibold text-slate-800">
+          <figcaption className="text-center text-xs font-semibold text-slate-800">
             {bankSvg.title}
           </figcaption>
         </figure>
@@ -84,7 +84,7 @@ export default function SafeSvgIllustration({
       return (
         <div
           aria-live="polite"
-          className="min-h-[160px] rounded-2xl bg-skysoft border-2 border-sky-200 flex items-center justify-center text-sky-900 p-4 text-sm font-bold"
+          className="min-h-[100px] rounded-xl bg-skysoft border-2 border-sky-200 flex items-center justify-center text-sky-900 p-3 text-xs sm:text-sm font-bold"
         >
           Memuat ilustrasi SVG ({illustrationId})...
         </div>
@@ -99,9 +99,9 @@ export default function SafeSvgIllustration({
       return (
         <div
           aria-live="polite"
-          className="min-h-[180px] rounded-2xl bg-skysoft border-2 border-sky-200 flex flex-col items-center justify-center gap-2 text-sky-900 p-4 no-print"
+          className="min-h-[100px] rounded-xl bg-skysoft border-2 border-sky-200 flex flex-col items-center justify-center gap-1 text-sky-900 p-3 no-print"
         >
-          <span className="text-sm font-bold">Menyiapkan ilustrasi soal...</span>
+          <span className="text-xs sm:text-sm font-bold">Menyiapkan ilustrasi soal...</span>
           <span className="text-xs text-slate-700 text-center">
             Kamu sudah bisa membaca pertanyaannya sambil menunggu gambar siap.
           </span>
@@ -116,14 +116,14 @@ export default function SafeSvgIllustration({
     illustration.svgCode
   ) {
     return (
-      <figure className="rounded-2xl bg-slate-50 border-2 border-slate-300 p-3 sm:p-4 space-y-2 print:border-slate-400 print:bg-white">
+      <figure className="rounded-xl bg-slate-50 border-2 border-slate-300 p-2 sm:p-2.5 space-y-1 print:border-slate-400 print:bg-white">
         <div
           aria-label={illustration.altText}
-          className="w-full max-w-[380px] mx-auto overflow-hidden rounded-xl"
+          className="w-full max-w-[340px] mx-auto overflow-hidden rounded-lg [&>svg]:max-h-[175px] sm:[&>svg]:max-h-[195px] [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:mx-auto [&>svg]:block"
           dangerouslySetInnerHTML={{ __html: illustration.svgCode }}
         />
         {illustration.caption && (
-          <figcaption className="text-center text-xs sm:text-sm font-semibold text-slate-800">
+          <figcaption className="text-center text-xs font-semibold text-slate-800">
             {illustration.caption}
           </figcaption>
         )}
@@ -138,9 +138,9 @@ export default function SafeSvgIllustration({
   if (illustration.sourceType === "twemoji_grid") {
     const count = Math.min(Math.max(illustration.gridCount ?? 4, 1), 12);
     return (
-      <figure className="rounded-2xl bg-sunny/70 border-2 border-amber-300 p-4 space-y-3">
+      <figure className="rounded-xl bg-sunny/70 border-2 border-amber-300 p-2.5 space-y-1.5">
         <div
-          className="flex flex-wrap items-center justify-center gap-3 max-w-sm mx-auto"
+          className="flex flex-wrap items-center justify-center gap-2.5 max-w-sm mx-auto"
           aria-label={illustration.altText}
         >
           {Array.from({ length: count }).map((_, idx) => (
@@ -148,12 +148,12 @@ export default function SafeSvgIllustration({
               key={idx}
               src={illustration.imageUrl}
               alt={idx === 0 ? illustration.altText : ""}
-              width={48}
-              height={48}
+              width={40}
+              height={40}
               loading="eager"
               decoding="async"
               onError={() => setImgFailed(true)}
-              className="w-12 h-12 object-contain"
+              className="w-10 h-10 object-contain"
             />
           ))}
         </div>
@@ -168,16 +168,16 @@ export default function SafeSvgIllustration({
 
   if (illustration.sourceType === "twemoji_icon") {
     return (
-      <figure className="rounded-2xl bg-skysoft/70 border-2 border-sky-200 p-4 flex flex-col items-center gap-2.5">
+      <figure className="rounded-xl bg-skysoft/70 border-2 border-sky-200 p-2.5 flex flex-col items-center gap-1.5">
         <img
           src={illustration.imageUrl}
           alt={illustration.altText}
-          width={96}
-          height={96}
+          width={64}
+          height={64}
           loading="eager"
           decoding="async"
           onError={() => setImgFailed(true)}
-          className="w-24 h-24 object-contain"
+          className="w-16 h-16 object-contain"
         />
         {illustration.caption && (
           <figcaption className="text-center text-xs font-semibold text-slate-800">
@@ -190,16 +190,16 @@ export default function SafeSvgIllustration({
 
   // wikimedia_photo
   return (
-    <figure className="rounded-2xl bg-slate-50 border-2 border-slate-200 p-3 sm:p-4 flex flex-col items-center gap-2">
+    <figure className="rounded-xl bg-slate-50 border-2 border-slate-200 p-2.5 flex flex-col items-center gap-1.5">
       <img
         src={illustration.imageUrl}
         alt={illustration.altText}
-        width={320}
-        height={192}
+        width={300}
+        height={160}
         loading="eager"
         decoding="async"
         onError={() => setImgFailed(true)}
-        className="w-full max-w-[320px] h-48 object-contain rounded-xl bg-white border border-slate-200"
+        className="w-full max-w-[300px] max-h-40 object-contain rounded-lg bg-white border border-slate-200"
       />
       {illustration.caption && (
         <figcaption className="text-center text-xs font-semibold text-slate-800">
