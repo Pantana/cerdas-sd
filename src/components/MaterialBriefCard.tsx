@@ -8,6 +8,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import BidiText from "@/components/BidiText";
+import UniversalHeroIllustration from "@/components/UniversalHeroIllustration";
 import type { MaterialOutput, SyllabusOutput } from "@/types/agents";
 
 interface MaterialBriefCardProps {
@@ -48,8 +49,8 @@ export default function MaterialBriefCard({
 }: MaterialBriefCardProps) {
   return (
     <div className="space-y-5">
-      {/* Header Materi */}
-      <section className="card-soft p-5 sm:p-6 bg-skysoft/60 border-sky-200 space-y-3">
+      {/* Header Materi + Ilustrasi Universal (berganti otomatis tiap halaman/sesi) */}
+      <section className="card-soft p-5 sm:p-6 theme-hero border-2 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-800 text-white">
@@ -71,12 +72,21 @@ export default function MaterialBriefCard({
           )}
         </div>
 
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
-          <BidiText text={material.title} />
-        </h1>
-        <p className="text-sm sm:text-base text-slate-800">
-          <BidiText text={material.introMessage} />
-        </p>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="space-y-2.5 flex-1 min-w-0">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
+              <BidiText text={material.title} />
+            </h1>
+            <p className="text-sm sm:text-base text-slate-800">
+              <BidiText text={material.introMessage} />
+            </p>
+          </div>
+
+          <UniversalHeroIllustration
+            pageKey={`material-${syllabus.schoolTrack}-${syllabus.grade}-${syllabus.subject}-${sessionNumber}`}
+            compact
+          />
+        </div>
 
         {material.remedialSpotlight && (
           <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-sunny border-2 border-amber-300 text-slate-900 text-sm">

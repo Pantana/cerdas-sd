@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 import StudentAvatar from "@/components/StudentAvatar";
+import UniversalHeroIllustration from "@/components/UniversalHeroIllustration";
 import {
   SUBJECT_CARD_THEMES,
   SubjectIconSvg,
@@ -183,9 +184,9 @@ export default function SetupScreen({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <section className="rounded-2xl theme-hero border-2 p-5 sm:p-7">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2">
+      <section className="rounded-2xl theme-hero border-2 p-5 sm:p-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="space-y-3 flex-1 min-w-0">
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
               Latihan Ulangan SD &amp; MI Kelas 1 sampai 6
             </h1>
@@ -194,22 +195,21 @@ export default function SetupScreen({
               resmi) serta Madrasah Ibtidaiyah (Al-Qur&apos;an Hadis, Akidah Akhlak, Fikih, SKI,
               Bahasa Arab) secara terpisah dan terarah.
             </p>
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <span className="inline-flex items-center px-3 py-1 rounded-lg bg-white border border-sky-300 text-xs font-extrabold text-emerald-900">
+                {schoolTrack === "MI" ? "Jalur MI" : "Jalur SD"} · Kelas {grade}
+              </span>
+              <span className="inline-flex items-center px-3 py-1 rounded-lg bg-white border border-sky-300 text-xs font-bold text-slate-800">
+                {grade <= 2
+                  ? "Fase A: Visual & Konkret"
+                  : grade <= 4
+                    ? "Fase B: Pemahaman Konsep"
+                    : "Fase C: Penalaran & Analitis"}
+              </span>
+            </div>
           </div>
-          <div className="hidden sm:flex flex-col items-center justify-center rounded-xl bg-white px-5 py-3 border-2 border-sky-200 text-center shrink-0">
-            <span className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
-              {schoolTrack === "MI" ? "Jalur MI" : "Jalur SD"}
-            </span>
-            <span className="text-2xl font-display font-bold text-sky-800 leading-tight">
-              Kelas {grade}
-            </span>
-            <span className="text-xs font-bold text-slate-700">
-              {grade <= 2
-                ? "Fase A: Visual"
-                : grade <= 4
-                  ? "Fase B: Konsep"
-                  : "Fase C: Analitis"}
-            </span>
-          </div>
+
+          <UniversalHeroIllustration pageKey="setup-home" priority />
         </div>
       </section>
 

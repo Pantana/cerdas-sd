@@ -359,88 +359,209 @@ export function SubjectIconSvg({
 }
 
 /**
- * Dekorasi aksen SVG ringan di sisi kiri & kanan halaman pengerjaan soal.
- * - Otomatis menyesuaikan kelompok mata pelajaran aktif
- * - Opacity rendah, pointer-events: none, tidak menutupi area baca soal
- * - Tersembunyi di layar HP & tablet sempit (hanya tampil pada xl+) dan selalu tersembunyi saat @media print
+ * Dekorasi aksen SVG kaya warna pastel di pinggir halaman pengerjaan soal.
+ * - Otomatis menyesuaikan setiap mata pelajaran SD & MI yang sedang dikerjakan
+ * - Di laptop/desktop (lg+): hiasan margin kiri & kanan yang elegan, pointer-events: none, tidak menutupi soal
+ * - Di HP/tablet (<lg): pita aksen tipis non-intrusif di atas lembar soal agar area baca tetap lega
+ * - Selalu tersembunyi saat @media print (hemat tinta)
  */
 export function ExamSideDecorations({ subject }: { subject: SubjectName }) {
   const theme = SUBJECT_CARD_THEMES[subject] ?? SUBJECT_CARD_THEMES.Matematika;
   const group = theme.decorGroup;
 
   const renderPattern = (side: "left" | "right") => {
-    const mirror = side === "right" ? "scale(-1, 1) translate(-120, 0)" : undefined;
+    const mirror = side === "right" ? "scale(-1, 1) translate(-132, 0)" : undefined;
     switch (group) {
       case "math":
         return (
-          <g transform={mirror} stroke="#0369A1" strokeWidth="2" fill="none">
-            <rect x="16" y="24" width="44" height="44" rx="8" />
-            <polygon points="36,115 78,180 14,180" />
-            <circle cx="48" cy="240" r="24" strokeDasharray="5 4" />
-            <path d="M24 310 H62 M43 291 V329" strokeWidth="3" strokeLinecap="round" />
-            <path d="M26 374 H62 M26 386 H62" strokeWidth="3" strokeLinecap="round" />
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Penggaris segitiga */}
+            <polygon points="18,26 92,102 18,102" fill="#BAE6FD" fillOpacity="0.65" stroke="#0369A1" />
+            <polygon points="30,54 64,90 30,90" fill="#FFFDF7" stroke="#0369A1" strokeWidth="1.6" />
+            {/* Lingkaran pecahan */}
+            <circle cx="64" cy="166" r="30" fill="#FEF08A" fillOpacity="0.7" stroke="#B45309" />
+            <path d="M64 136 V196 M34 166 H94" stroke="#B45309" strokeWidth="1.8" />
+            <path d="M64 166 L64 136 A30 30 0 0 1 94 166 Z" fill="#38BDF8" fillOpacity="0.7" stroke="#0369A1" />
+            {/* Kubus geometri */}
+            <rect x="24" y="232" width="40" height="40" rx="4" fill="#A7F3D0" fillOpacity="0.65" stroke="#047857" />
+            <polygon points="24,232 42,218 82,218 64,232" fill="#D1FAE5" fillOpacity="0.7" stroke="#047857" />
+            <polygon points="64,232 82,218 82,258 64,272" fill="#6EE7B7" fillOpacity="0.6" stroke="#047857" />
+            {/* Simbol operasi hitung */}
+            <circle cx="38" cy="322" r="18" fill="#E0F2FE" stroke="#0284C7" />
+            <path d="M38 313 V331 M29 322 H47" stroke="#0369A1" strokeWidth="2.8" />
+            <circle cx="82" cy="348" r="18" fill="#FCE7F3" stroke="#BE185D" />
+            <path d="M75 341 L89 355 M89 341 L75 355" stroke="#BE185D" strokeWidth="2.6" />
+            <circle cx="44" cy="396" r="16" fill="#FEF3C7" stroke="#D97706" />
+            <path d="M36 392 H52 M36 400 H52" stroke="#B45309" strokeWidth="2.5" />
           </g>
         );
+
       case "science":
         return (
-          <g transform={mirror} stroke="#047857" strokeWidth="2" fill="none">
-            <path d="M24 72 C24 36 66 28 74 36 C78 66 52 86 24 72 Z" />
-            <line x1="24" y1="72" x2="62" y2="44" />
-            <circle cx="48" cy="154" r="10" />
-            <ellipse cx="48" cy="154" rx="32" ry="12" transform="rotate(30 48 154)" />
-            <ellipse cx="48" cy="154" rx="32" ry="12" transform="rotate(-30 48 154)" />
-            <path d="M40 230 L28 286 H68 L56 230 Z" />
-            <path d="M36 330 Q48 310 60 330 Q48 355 36 330 Z" />
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Daun tropis */}
+            <path d="M22 86 C22 40 72 24 88 36 C94 74 60 102 22 86 Z" fill="#A7F3D0" fillOpacity="0.7" stroke="#047857" />
+            <line x1="22" y1="86" x2="74" y2="46" stroke="#047857" />
+            {/* Tabung erlenmeyer */}
+            <path d="M48 134 H72 M52 134 V156 L30 196 C27 202 31 208 38 208 H82 C89 208 93 202 90 196 L68 156 V134" fill="#BAE6FD" fillOpacity="0.65" stroke="#0369A1" />
+            <path d="M38 186 H82" stroke="#0284C7" strokeDasharray="4 3" />
+            <circle cx="52" cy="196" r="3" fill="#0369A1" />
+            <circle cx="66" cy="194" r="2.5" fill="#0369A1" />
+            {/* Magnet batang U-S */}
+            <rect x="20" y="246" width="38" height="24" rx="4" fill="#FDA4AF" fillOpacity="0.75" stroke="#BE123C" />
+            <rect x="58" y="246" width="38" height="24" rx="4" fill="#93C5FD" fillOpacity="0.75" stroke="#1D4ED8" />
+            <text x="39" y="263" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#881337" stroke="none">U</text>
+            <text x="77" y="263" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#1E3A8A" stroke="none">S</text>
+            {/* Awan & tetes air */}
+            <ellipse cx="52" cy="322" rx="28" ry="15" fill="#E0F2FE" stroke="#0284C7" />
+            <ellipse cx="74" cy="326" rx="20" ry="12" fill="#BAE6FD" stroke="#0284C7" />
+            <path d="M42 346 L38 358 M58 346 L54 358 M74 346 L70 358" stroke="#0284C7" strokeWidth="2.5" />
+            {/* Kaca pembesar */}
+            <circle cx="48" cy="402" r="20" fill="#FEF3C7" fillOpacity="0.75" stroke="#B45309" />
+            <line x1="62" y1="416" x2="82" y2="436" stroke="#78350F" strokeWidth="4.5" />
           </g>
         );
-      case "islamic":
-      case "religion":
+
+      case "language":
         return (
-          <g transform={mirror} stroke="#0F766E" strokeWidth="2" fill="none">
-            {/* Pola bintang segi delapan geometris islami/simetris yang santun & netral */}
-            <rect x="26" y="34" width="40" height="40" />
-            <rect x="26" y="34" width="40" height="40" transform="rotate(45 46 54)" />
-            <path d="M22 184 V146 C22 128 34 116 46 112 C58 116 70 128 70 146 V184 Z" />
-            <circle cx="46" cy="252" r="24" strokeDasharray="4 4" />
-            <rect x="28" y="314" width="36" height="36" />
-            <rect x="28" y="314" width="36" height="36" transform="rotate(45 46 332)" />
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Buku terbuka */}
+            <path d="M16 44 Q42 32 62 46 V106 Q42 94 16 106 Z" fill="#FECDD3" fillOpacity="0.7" stroke="#BE123C" />
+            <path d="M108 44 Q82 32 62 46 V106 Q82 94 108 106 Z" fill="#FFF1F2" fillOpacity="0.85" stroke="#BE123C" />
+            <path d="M26 62 H50 M26 76 H48 M74 62 H98 M74 76 H96" stroke="#9F1239" strokeWidth="1.8" />
+            {/* Pena bulu / pensil */}
+            <path d="M36 196 L84 142 L94 152 L46 206 L30 212 Z" fill="#FDE68A" fillOpacity="0.8" stroke="#B45309" />
+            <line x1="76" y1="150" x2="86" y2="160" stroke="#B45309" />
+            {/* Balon cerita & kutipan */}
+            <rect x="20" y="246" width="84" height="54" rx="14" fill="#E0F2FE" fillOpacity="0.7" stroke="#0369A1" />
+            <polygon points="36,300 44,316 56,300" fill="#E0F2FE" stroke="#0369A1" />
+            <path d="M34 266 H88 M34 280 H74" stroke="#0369A1" strokeWidth="2" />
+            {/* Amplop surat */}
+            <rect x="22" y="346" width="76" height="50" rx="8" fill="#FEF3C7" fillOpacity="0.75" stroke="#D97706" />
+            <polyline points="24,348 60,376 96,348" stroke="#B45309" />
           </g>
         );
-      case "arts":
+
+      case "civics":
         return (
-          <g transform={mirror} stroke="#9D174D" strokeWidth="2" fill="none">
-            <circle cx="44" cy="56" r="26" />
-            <circle cx="34" cy="48" r="4" />
-            <circle cx="52" cy="48" r="4" />
-            <circle cx="44" cy="64" r="4" />
-            <path d="M26 172 V128 L66 118 V162" strokeWidth="2.4" />
-            <circle cx="22" cy="172" r="6" />
-            <circle cx="62" cy="162" r="6" />
-            <path d="M18 250 Q46 218 74 250 Q46 282 18 250 Z" />
-            <path d="M22 340 Q46 312 70 340" strokeWidth="2.4" />
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Perisai bintang */}
+            <path d="M62 24 L98 38 V72 C98 98 81 116 62 124 C43 116 26 98 26 72 V38 Z" fill="#FEF3C7" fillOpacity="0.8" stroke="#B45309" />
+            <polygon points="62,48 68,62 83,64 72,74 75,89 62,81 49,89 52,74 41,64 56,62" fill="#F59E0B" stroke="#78350F" strokeWidth="1.6" />
+            {/* Pita Merah Putih */}
+            <rect x="18" y="160" width="84" height="22" rx="4" fill="#FCA5A5" fillOpacity="0.8" stroke="#B91C1C" />
+            <rect x="18" y="182" width="84" height="22" rx="4" fill="#FFFFFF" stroke="#64748B" />
+            {/* Mata rantai persatuan */}
+            <rect x="24" y="242" width="38" height="24" rx="12" fill="#FDE68A" fillOpacity="0.75" stroke="#B45309" />
+            <rect x="54" y="252" width="38" height="24" rx="12" fill="#FED7AA" fillOpacity="0.75" stroke="#C2410C" />
+            {/* Pohon beringin skematik */}
+            <circle cx="60" cy="340" r="28" fill="#A7F3D0" fillOpacity="0.75" stroke="#047857" />
+            <rect x="54" y="366" width="12" height="32" rx="3" fill="#D97706" fillOpacity="0.7" stroke="#78350F" />
           </g>
         );
+
+      case "english":
+        return (
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Globe dunia */}
+            <circle cx="62" cy="70" r="34" fill="#C7D2FE" fillOpacity="0.7" stroke="#3730A3" />
+            <ellipse cx="62" cy="70" rx="16" ry="34" stroke="#3730A3" strokeWidth="1.8" />
+            <line x1="28" y1="70" x2="96" y2="70" stroke="#3730A3" strokeWidth="1.8" />
+            <line x1="34" y1="52" x2="90" y2="52" stroke="#4F46E5" strokeWidth="1.5" />
+            <line x1="34" y1="88" x2="90" y2="88" stroke="#4F46E5" strokeWidth="1.5" />
+            {/* Balon sapaan */}
+            <rect x="18" y="140" width="84" height="48" rx="14" fill="#E0F2FE" fillOpacity="0.8" stroke="#0369A1" />
+            <text x="60" y="170" textAnchor="middle" fontSize="16" fontWeight="bold" fill="#0C4A6E" stroke="none">A·B·C</text>
+            {/* Pesawat kertas */}
+            <polygon points="20,256 102,226 66,282 54,262" fill="#FEF08A" fillOpacity="0.8" stroke="#B45309" />
+            <line x1="54" y1="262" x2="102" y2="226" stroke="#B45309" />
+            {/* Kamus kecil */}
+            <rect x="26" y="324" width="68" height="80" rx="10" fill="#DDD6FE" fillOpacity="0.7" stroke="#5B21B6" />
+            <line x1="40" y1="324" x2="40" y2="404" stroke="#5B21B6" />
+            <path d="M50 350 H82 M50 366 H78" stroke="#5B21B6" strokeWidth="2" />
+          </g>
+        );
+
       case "sports":
         return (
-          <g transform={mirror} stroke="#C2410C" strokeWidth="2" fill="none">
-            <circle cx="46" cy="58" r="26" />
-            <polygon points="46,44 57,52 53,66 39,66 35,52" />
-            <path d="M16 144 H76 M16 164 H76 M16 184 H76" strokeDasharray="8 5" />
-            <path d="M22 260 L46 232 L70 260" strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="46" cy="330" r="20" strokeDasharray="5 5" />
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Bola */}
+            <circle cx="62" cy="68" r="32" fill="#FED7AA" fillOpacity="0.75" stroke="#C2410C" />
+            <polygon points="62,50 75,60 70,76 54,76 49,60" fill="#EA580C" fillOpacity="0.7" stroke="#9A3412" />
+            {/* Lintasan lari */}
+            <rect x="18" y="138" width="88" height="58" rx="29" fill="#A7F3D0" fillOpacity="0.65" stroke="#047857" />
+            <rect x="30" y="150" width="64" height="34" rx="17" fill="#FFFDF7" stroke="#047857" strokeDasharray="5 4" />
+            {/* Peluit / stopwatch */}
+            <circle cx="60" cy="264" r="28" fill="#BAE6FD" fillOpacity="0.75" stroke="#0369A1" />
+            <rect x="52" y="228" width="16" height="8" rx="2" fill="#0369A1" />
+            <line x1="60" y1="264" x2="60" y2="248" stroke="#0F172A" strokeWidth="2.5" />
+            <line x1="60" y1="264" x2="74" y2="264" stroke="#0369A1" strokeWidth="2.5" />
+            {/* Bendera finis */}
+            <line x1="34" y1="326" x2="34" y2="412" stroke="#0F172A" strokeWidth="3" />
+            <path d="M34 330 H92 L78 350 L92 370 H34 Z" fill="#FDE047" fillOpacity="0.8" stroke="#B45309" />
           </g>
         );
-      default:
+
+      case "arts":
         return (
-          <g transform={mirror} stroke="#B45309" strokeWidth="2" fill="none">
-            <rect x="18" y="32" width="52" height="62" rx="8" />
-            <line x1="28" y1="50" x2="60" y2="50" />
-            <line x1="28" y1="64" x2="60" y2="64" />
-            <line x1="28" y1="78" x2="50" y2="78" />
-            <circle cx="46" cy="164" r="26" />
-            <ellipse cx="46" cy="164" rx="12" ry="26" />
-            <line x1="20" y1="164" x2="72" y2="164" />
-            <polygon points="46,232 52,248 70,250 56,260 60,276 46,267 32,276 36,260 22,250 40,248" />
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Palet warna */}
+            <path d="M62 28 C36 28 20 48 20 72 C20 96 40 112 64 112 H74 C82 112 88 106 88 99 C88 93 84 88 89 84 H98 C108 84 112 76 112 66 C112 44 88 28 62 28 Z" fill="#FBCFE8" fillOpacity="0.75" stroke="#9D174D" />
+            <circle cx="44" cy="60" r="6" fill="#EF4444" stroke="none" />
+            <circle cx="64" cy="48" r="6" fill="#F59E0B" stroke="none" />
+            <circle cx="86" cy="58" r="6" fill="#0284C7" stroke="none" />
+            <circle cx="48" cy="84" r="6" fill="#10B981" stroke="none" />
+            {/* Not balok musik */}
+            <path d="M44 212 V154 L94 142 V200" stroke="#6D28D9" strokeWidth="3" />
+            <circle cx="36" cy="214" r="10" fill="#C4B5FD" stroke="#5B21B6" />
+            <circle cx="86" cy="202" r="10" fill="#C4B5FD" stroke="#5B21B6" />
+            {/* Topeng & selendang tari */}
+            <path d="M24 274 Q62 238 100 274 Q62 310 24 274 Z" fill="#FEF08A" fillOpacity="0.75" stroke="#B45309" />
+            <circle cx="48" cy="270" r="3" fill="#78350F" stroke="none" />
+            <circle cx="76" cy="270" r="3" fill="#78350F" stroke="none" />
+            <path d="M48 284 Q62 294 76 284" stroke="#78350F" />
+            {/* Pola bintang origami */}
+            <polygon points="62,334 72,360 98,364 78,382 84,408 62,394 40,408 46,382 26,364 52,360" fill="#F5D0FE" fillOpacity="0.75" stroke="#86198F" />
+          </g>
+        );
+
+      case "islamic":
+        return (
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {/* Bintang geometris 8 sudut islami */}
+            <rect x="34" y="34" width="52" height="52" fill="#99F6E4" fillOpacity="0.65" stroke="#0F766E" />
+            <rect x="34" y="34" width="52" height="52" fill="#CCFBF1" fillOpacity="0.65" stroke="#0F766E" transform="rotate(45 60 60)" />
+            <circle cx="60" cy="60" r="12" fill="#FDE68A" stroke="#B45309" />
+            {/* Lengkung kubah masjid geometris */}
+            <path d="M24 206 V164 C24 142 40 128 60 122 C80 128 96 142 96 164 V206 Z" fill="#D1FAE5" fillOpacity="0.7" stroke="#047857" />
+            <path d="M44 206 V176 C44 166 51 160 60 158 C69 160 76 166 76 176 V206 Z" fill="#FFFDF7" stroke="#047857" />
+            {/* Rehal & kitab terbuka */}
+            <path d="M22 256 L60 246 L98 256 V296 L60 286 L22 296 Z" fill="#FEF3C7" fillOpacity="0.8" stroke="#B45309" />
+            <line x1="60" y1="246" x2="60" y2="286" stroke="#B45309" />
+            <path d="M40 310 L60 294 L80 310" stroke="#0F766E" strokeWidth="2.6" />
+            {/* Lentera geometris */}
+            <polygon points="60,336 82,356 76,396 44,396 38,356" fill="#FDE68A" fillOpacity="0.75" stroke="#B45309" />
+            <circle cx="60" cy="368" r="8" fill="#FEF08A" stroke="#D97706" />
+          </g>
+        );
+
+      default:
+        // Pendidikan Agama SD lainnya: lentera damai, buku kebajikan, bunga teratai simetris
+        return (
+          <g transform={mirror} fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="60" cy="64" r="30" fill="#FEF3C7" fillOpacity="0.75" stroke="#B45309" />
+            <circle cx="60" cy="64" r="14" fill="#FDE68A" stroke="#D97706" />
+            <path d="M60 22 V30 M60 98 V106 M18 64 H26 M94 64 H102" stroke="#D97706" strokeWidth="2.4" />
+            {/* Buku kebajikan */}
+            <path d="M18 156 Q44 144 60 158 V210 Q44 198 18 210 Z" fill="#BAE6FD" fillOpacity="0.7" stroke="#0369A1" />
+            <path d="M102 156 Q76 144 60 158 V210 Q76 198 102 210 Z" fill="#E0F2FE" fillOpacity="0.8" stroke="#0369A1" />
+            {/* Bunga simetris */}
+            <ellipse cx="60" cy="272" rx="14" ry="28" fill="#FBCFE8" fillOpacity="0.75" stroke="#9D174D" />
+            <ellipse cx="42" cy="284" rx="14" ry="24" transform="rotate(-35 42 284)" fill="#FDE68A" fillOpacity="0.7" stroke="#B45309" />
+            <ellipse cx="78" cy="284" rx="14" ry="24" transform="rotate(35 78 284)" fill="#FDE68A" fillOpacity="0.7" stroke="#B45309" />
+            {/* Lentera */}
+            <rect x="38" y="344" width="44" height="54" rx="16" fill="#A7F3D0" fillOpacity="0.7" stroke="#047857" />
+            <circle cx="60" cy="371" r="10" fill="#FEF08A" stroke="#B45309" />
           </g>
         );
     }
@@ -448,21 +569,36 @@ export function ExamSideDecorations({ subject }: { subject: SubjectName }) {
 
   return (
     <>
+      {/* Dekorasi margin kiri & kanan di laptop & desktop (lg+) */}
       <div
         aria-hidden="true"
-        className="no-print hidden xl:block fixed left-2 top-24 bottom-8 w-[112px] pointer-events-none select-none opacity-[0.16] z-0 overflow-hidden"
+        className="no-print hidden lg:block fixed left-1 xl:left-3 top-24 bottom-8 w-[84px] xl:w-[132px] pointer-events-none select-none opacity-[0.34] z-0 overflow-hidden"
       >
-        <svg viewBox="0 0 112 420" className="w-full h-full">
+        <svg viewBox="0 0 132 450" className="w-full h-full">
           {renderPattern("left")}
         </svg>
       </div>
       <div
         aria-hidden="true"
-        className="no-print hidden xl:block fixed right-2 top-24 bottom-8 w-[112px] pointer-events-none select-none opacity-[0.16] z-0 overflow-hidden"
+        className="no-print hidden lg:block fixed right-1 xl:right-3 top-24 bottom-8 w-[84px] xl:w-[132px] pointer-events-none select-none opacity-[0.34] z-0 overflow-hidden"
       >
-        <svg viewBox="0 0 112 420" className="w-full h-full">
+        <svg viewBox="0 0 132 450" className="w-full h-full">
           {renderPattern("right")}
         </svg>
+      </div>
+
+      {/* Pita aksen tipis di bagian atas layar HP/tablet (<lg) agar nuansa mapel tetap terasa tanpa menyempitkan soal */}
+      <div
+        aria-hidden="true"
+        className={`no-print lg:hidden mb-3 rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 pointer-events-none select-none ${theme.cardBg} ${theme.cardBorder}`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <SubjectIconSvg subject={subject} className="w-5 h-5 shrink-0" />
+          <span className={`text-xs font-extrabold truncate ${theme.accentText}`}>
+            Lembar Latihan {subject}
+          </span>
+        </div>
+        <SubjectIconSvg subject={subject} className="w-5 h-5 shrink-0 opacity-75" />
       </div>
     </>
   );
